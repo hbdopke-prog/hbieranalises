@@ -20,11 +20,12 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.83";
+const APP_VERSION = "v10.84";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
 const DiarioTab = lazy(() => import("./DiarioTab.jsx"));
+const InteligenciaTab = lazy(() => import("./InteligenciaTab.jsx"));
 const MetasTab = lazy(() => import("./MetasTab.jsx")); // aba Metas só é baixada quando o henrique abre
 
 const MESES = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
@@ -8268,6 +8269,11 @@ export default function App() {
                     <Calendar size={14} /> Diário/Semanal
                   </button>
                 )}
+                {veDiario && (
+                  <button onClick={() => setTab("inteligencia")} style={tabStyle(tab === "inteligencia")}>
+                    <Users size={14} /> Inteligência
+                  </button>
+                )}
                 <button onClick={() => setTab("mes")} style={tabStyle(tab === "mes")}>
                   <Calendar size={14} /> Top Clientes
                 </button>
@@ -8318,6 +8324,11 @@ export default function App() {
               {tab === "diario" && veDiario && (
                 <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}>
                   <DiarioTab gasUrl={GAS_URL} />
+                </Suspense>
+              )}
+              {tab === "inteligencia" && veDiario && (
+                <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}>
+                  <InteligenciaTab gasUrl={GAS_URL} />
                 </Suspense>
               )}
               {tab === "metas" && veMetas && (
