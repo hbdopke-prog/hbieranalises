@@ -1,8 +1,9 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v4.0
+ * Versão: v4.1
  *
+ * v4.1 - Visão diária/semanal: doGet?diario=1 devolve o ERP_faturamento enxuto (aba "Diário/Semanal").
  * v4.0 - Metas: o REALIZADO passa a ser calculado do ERP (aba ERP_faturamento, só saídas, valor cobrado)
  *        por ano/mês/grupo de cliente/vendedor. A META continua vindo da aba "metas". Combinações
  *        grupo+vendedor que faturaram e não estão na aba metas entram com meta 0 (só em meses com metas lançadas). Meses sem dados do
@@ -117,6 +118,7 @@ const SHEET_UNIOES = "uniao_clientes"; // uniões de clientes (ex.: todas as loj
 function doGet(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (e && e.parameter && e.parameter.diario) return jsonResponse(lerDiarioERP(ss));
     if (e && e.parameter && e.parameter.pedidos) return jsonResponse(lerPedidosERP(ss, e.parameter.pedidos, e.parameter.ini, e.parameter.fim));
     const cadastro = lerCadastroClientes(ss); // mapa: codigo -> { nomeFantasia, grupo, dataCriacao }
     const erp = lerERP(ss, cadastro); // null se as abas ERP_ não existirem
@@ -227,6 +229,57 @@ function realizadoERP_(ss) {
   const fim = Number(maxIso.slice(0, 4)) * 100 + Number(maxIso.slice(5, 7));
   Object.keys(mapa).forEach(function (k) { const o = mapa[k]; if (o.ano * 100 + o.mes < inicio) delete mapa[k]; });
   return { mapa: mapa, inicio: inicio, fim: fim };
+}
+
+
+// v4.1: visão DIÁRIA/SEMANAL (aba "Diário/Semanal" do app). Devolve o ERP_faturamento enxuto, só saídas:
+//   { clientes:[[cod,nome,categoria]], produtos:[nome], vendedores:[nome],
+//     linhas:[[AAAA-MM-DD, idxCliente, idxProduto, idxVendedor, qtde, litros, valorCobrado, nPedidos]], atualizadoEm }
+// nPedidos = pedidos distintos do cliente no dia (gravado só na 1ª linha do cliente naquele dia, para somar certo).
+function lerDiarioERP(ss) {
+  const sh = ss.getSheetByName("ERP_faturamento");
+  if (!sh || sh.getLastRow() < 2) return { ok: true, clientes: [], produtos: [], vendedores: [], linhas: [] };
+  const cadastro = lerCadastroClientes(ss);
+  const v = sh.getDataRange().getValues();
+  const I = {};
+  v[0].forEach(function (h, c) { I[String(h).trim().toLowerCase()] = c; });
+  const txt = function (r, c) { return I[c] === undefined ? "" : String(r[I[c]] === null || r[I[c]] === undefined ? "" : r[I[c]]).trim(); };
+  const num = function (r, c) { return I[c] === undefined ? 0 : (numeroBR(r[I[c]]) || 0); };
+  const cli = [], cliIdx = {}, prod = [], prodIdx = {}, vend = [], vendIdx = {};
+  const agg = {}, diaCli = {}, peds = {};
+  let maxIso = "";
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i];
+    if (txt(r, "tipo_mov").toUpperCase() === "N") continue;
+    const iso = dataParaISO(r[I["data"]]);
+    if (!iso) continue;
+    if (iso > maxIso) maxIso = iso;
+    const cod = txt(r, "id_cliente") || txt(r, "cliente");
+    if (cliIdx[cod] === undefined) {
+      const info = cadastro[cod] || {};
+      const fant = /[A-Za-z0-9À-ú]/.test(txt(r, "fantasia")) ? txt(r, "fantasia") : "";
+      cliIdx[cod] = cli.length;
+      cli.push([cod, fant || info.nomeFantasia || txt(r, "cliente"), txt(r, "categoria") || info.grupo || ""]);
+    }
+    const p = txt(r, "produto") || "(sem produto)";
+    if (prodIdx[p] === undefined) { prodIdx[p] = prod.length; prod.push(p); }
+    const vd = txt(r, "vendedor") || "SEM VENDEDOR";
+    if (vendIdx[vd] === undefined) { vendIdx[vd] = vend.length; vend.push(vd); }
+    const k = iso + "|" + cliIdx[cod] + "|" + prodIdx[p] + "|" + vendIdx[vd];
+    const a = agg[k] || (agg[k] = [iso, cliIdx[cod], prodIdx[p], vendIdx[vd], 0, 0, 0, 0]);
+    a[4] += num(r, "qtde"); a[5] += num(r, "litros"); a[6] += num(r, "valor_cobrado_item");
+    const kd = iso + "|" + cliIdx[cod];
+    if (!diaCli[kd]) diaCli[kd] = a;
+    const ped = txt(r, "id_pedido") || txt(r, "id_faturamento");
+    const kp = kd + "|" + ped;
+    if (ped && !peds[kp]) { peds[kp] = true; diaCli[kd][7] += 1; }
+  }
+  const linhas = Object.keys(agg).map(function (k) {
+    const a = agg[k];
+    return [a[0], a[1], a[2], a[3], Math.round(a[4] * 100) / 100, Math.round(a[5] * 1000) / 1000, Math.round(a[6] * 100) / 100, a[7]];
+  });
+  linhas.sort(function (x, y) { return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0; });
+  return { ok: true, clientes: cli, produtos: prod, vendedores: vend, linhas: linhas, ate: maxIso };
 }
 
 // v3.9: pedidos (com itens) dos clientes pedidos, no período ini..fim (AAAA-MM), só saídas

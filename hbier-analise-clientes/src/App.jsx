@@ -20,9 +20,10 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.75";
+const APP_VERSION = "v10.76";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
+const DiarioTab = lazy(() => import("./DiarioTab.jsx"));
 const MetasTab = lazy(() => import("./MetasTab.jsx")); // aba Metas só é baixada quando o henrique abre
 
 const MESES = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
@@ -8257,6 +8258,9 @@ export default function App() {
                 <button onClick={() => setTab("novos")} style={tabStyle(tab === "novos")}>
                   <Users size={14} /> Novos Clientes
                 </button>
+                <button onClick={() => setTab("diario")} style={tabStyle(tab === "diario")}>
+                  <Calendar size={14} /> Diário/Semanal
+                </button>
                 <button onClick={() => setTab("mes")} style={tabStyle(tab === "mes")}>
                   <Calendar size={14} /> Top Clientes
                 </button>
@@ -8302,6 +8306,11 @@ export default function App() {
               {tab === "novos" && (
                 <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}>
                   <NovosClientesTab contexto={contexto} chaveMesAtual={chaveMesAtualReal()} />
+                </Suspense>
+              )}
+              {tab === "diario" && (
+                <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}>
+                  <DiarioTab gasUrl={GAS_URL} />
                 </Suspense>
               )}
               {tab === "metas" && veMetas && (
