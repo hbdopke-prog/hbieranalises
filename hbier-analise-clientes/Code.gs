@@ -1,7 +1,9 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v3.7
+ * Versão: v3.8
+ *
+ * v3.8 - Mais rápido: a busca do cadastro de clientes pula as abas ERP_ e lê só o topo das outras abas.
  *
  * v3.7 - O ERP traz só os últimos 24 meses. Os meses ANTERIORES ao primeiro mês completo do ERP
  * continuam vindo das abas coladas (faturamento, litros, produtos_*), que não mudam mais.
@@ -756,10 +758,16 @@ function lerCadastroClientes(ss) {
 
   for (let s = 0; s < sheets.length; s++) {
     const sheet = sheets[s];
-    if (conhecidas.indexOf(sheet.getName().trim().toLowerCase()) !== -1) continue;
+    const nomeAba = sheet.getName().trim().toLowerCase();
+    if (conhecidas.indexOf(nomeAba) !== -1) continue;
+    if (nomeAba.indexOf("erp_") === 0) continue; // v3.8: abas do robô são grandes e não são cadastro
 
-    const valores = sheet.getDataRange().getValues();
-    const limiteLinhas = Math.min(valores.length, 15);
+    // v3.8: olha só as 15 primeiras linhas para achar o cabeçalho; lê a aba inteira só se for o cadastro
+    const ultLinha = sheet.getLastRow(), ultCol = sheet.getLastColumn();
+    if (ultLinha < 1 || ultCol < 1) continue;
+    const topo = sheet.getRange(1, 1, Math.min(ultLinha, 15), ultCol).getValues();
+    let valores = topo;
+    const limiteLinhas = topo.length;
 
     for (let i = 0; i < limiteLinhas; i++) {
       let idxCodigoExato = -1, idxCodigoSubstr = -1, idxFantasia = -1, idxGrupo = -1, idxDataCriacao = -1;
@@ -778,6 +786,7 @@ function lerCadastroClientes(ss) {
 
       // precisa pelo menos de Código + (Fantasia ou Grupo) pra essa aba valer como cadastro
       if (idxCodigo !== -1 && (idxFantasia !== -1 || idxGrupo !== -1)) {
+        if (valores === topo) valores = sheet.getDataRange().getValues();
         const mapa = {};
         for (let r = i + 1; r < valores.length; r++) {
           const codigo = String(valores[r][idxCodigo] || "").trim();
