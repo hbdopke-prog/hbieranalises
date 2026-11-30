@@ -8,7 +8,7 @@ import {
   Acesso: só o login "henrique" (a tela é escondida no App e o Apps Script só entrega os dados
   para esse login — ação "metas" em Code.gs).
   Dados: aba "metas" da planilha (ano, mes, grupo, vendedor, meta, realizado), vindos dos
-  relatórios de metas do BeerSales. Histórico de faturamento: o mesmo que o app já carregou.
+  meta lançada na aba "metas"; realizado calculado automaticamente do ERP (Code.gs v4.0). Histórico de faturamento: o mesmo que o app já carregou.
 */
 
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -252,7 +252,7 @@ export default function MetasTab({ contexto, usuario, senha, gasUrl, chaveMesAtu
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
         <div style={{ color: "#8a948d", fontSize: 12 }}>
-          Metas e realizado de {labelMes(chaves[0])} a {labelMes(ult)} (relatórios do BeerSales) · acesso restrito
+          Metas e realizado de {labelMes(chaves[0])} a {labelMes(ult)} (realizado automático do ERP) · acesso restrito
         </div>
         <button style={btn} onClick={exportar}>📊 Exportar Excel</button>
       </div>

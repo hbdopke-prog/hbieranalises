@@ -1,7 +1,12 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v3.9
+ * Versão: v4.0
+ *
+ * v4.0 - Metas: o REALIZADO passa a ser calculado do ERP (aba ERP_faturamento, só saídas, valor cobrado)
+ *        por ano/mês/grupo de cliente/vendedor. A META continua vindo da aba "metas". Combinações
+ *        grupo+vendedor que faturaram e não estão na aba metas entram com meta 0 (só em meses com metas lançadas). Meses sem dados do
+ *        ERP mantêm o realizado da aba metas.
  *
  * v3.9 - Pedido por pedido: doGet?pedidos=cód1,cód2&ini=AAAA-MM&fim=AAAA-MM devolve os pedidos (com itens)
  *        desses clientes, lidos da aba ERP_faturamento (usado na aba Cliente Analítico).
@@ -191,6 +196,37 @@ function doGet(e) {
   } catch (err) {
     return jsonResponse({ ok: false, erro: String(err.message || err) });
   }
+}
+
+// v4.0: realizado por ano/mês/grupo de cliente/vendedor, a partir do ERP (só saídas, valor cobrado)
+function realizadoERP_(ss) {
+  const sh = ss.getSheetByName("ERP_faturamento");
+  if (!sh || sh.getLastRow() < 2) return null;
+  const v = sh.getDataRange().getValues();
+  const I = {};
+  v[0].forEach(function (h, c) { I[String(h).trim().toLowerCase()] = c; });
+  if (I["categoria"] === undefined || I["vendedor"] === undefined) return null;
+  const mapa = {};
+  let minIso = "", maxIso = "";
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i];
+    if (I["tipo_mov"] !== undefined && String(r[I["tipo_mov"]]).trim().toUpperCase() === "N") continue;
+    const iso = dataParaISO(r[I["data"]]);
+    if (!iso) continue;
+    if (!minIso || iso < minIso) minIso = iso;
+    if (iso > maxIso) maxIso = iso;
+    const ano = Number(iso.slice(0, 4)), mes = Number(iso.slice(5, 7));
+    const grupo = String(r[I["categoria"]] || "").trim(), vend = String(r[I["vendedor"]] || "").trim() || "SEM VENDEDOR";
+    const k = ano + "|" + mes + "|" + grupo.toUpperCase() + "|" + vend.toUpperCase();
+    const o = mapa[k] || (mapa[k] = { ano: ano, mes: mes, grupo: grupo, vendedor: vend, v: 0 });
+    o.v += numeroBR(r[I["valor_cobrado_item"]]) || 0;
+  }
+  if (!minIso) return null;
+  let inicio = Number(minIso.slice(0, 4)) * 100 + Number(minIso.slice(5, 7));
+  if (Number(minIso.slice(8, 10)) > 5) inicio = (inicio % 100 === 12) ? inicio + 89 : inicio + 1; // 1º mês praticamente completo
+  const fim = Number(maxIso.slice(0, 4)) * 100 + Number(maxIso.slice(5, 7));
+  Object.keys(mapa).forEach(function (k) { const o = mapa[k]; if (o.ano * 100 + o.mes < inicio) delete mapa[k]; });
+  return { mapa: mapa, inicio: inicio, fim: fim };
 }
 
 // v3.9: pedidos (com itens) dos clientes pedidos, no período ini..fim (AAAA-MM), só saídas
@@ -729,19 +765,43 @@ function lerMetasRestrito(usuario, senha) {
   }
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(SHEET_METAS);
-  if (!sheet) return { ok: true, linhas: [] };
-  const v = sheet.getDataRange().getValues();
   const linhas = [];
-  for (let i = 1; i < v.length; i++) {
-    const r = v[i];
-    if (!r[0] || !r[1]) continue;
-    linhas.push({
-      ano: Number(r[0]), mes: Number(r[1]),
-      grupo: String(r[2] || "").trim(), vendedor: String(r[3] || "").trim(),
-      meta: Number(r[4]) || 0, realizado: Number(r[5]) || 0,
-    });
+  if (sheet) {
+    const v = sheet.getDataRange().getValues();
+    for (let i = 1; i < v.length; i++) {
+      const r = v[i];
+      if (!r[0] || !r[1]) continue;
+      linhas.push({
+        ano: Number(r[0]), mes: Number(r[1]),
+        grupo: String(r[2] || "").trim(), vendedor: String(r[3] || "").trim(),
+        meta: numeroBR(r[4]) || 0, realizado: numeroBR(r[5]) || 0,
+      });
+    }
   }
-  return { ok: true, linhas: linhas };
+  // v4.0: realizado automático do ERP
+  let fonte = "planilha";
+  try {
+    const real = realizadoERP_(ss);
+    if (real) {
+      fonte = "ERP";
+      const chave = function (a, m, g, vd) { return a + "|" + m + "|" + String(g).trim().toUpperCase() + "|" + String(vd).trim().toUpperCase(); };
+      const vistos = {}, mesesAba = {};
+      linhas.forEach(function (l) { mesesAba[l.ano * 100 + l.mes] = true; });
+      linhas.forEach(function (l) {
+        const am = l.ano * 100 + l.mes;
+        if (am < real.inicio || am > real.fim) return; // mês fora do ERP: mantém o da aba
+        const k = chave(l.ano, l.mes, l.grupo, l.vendedor);
+        l.realizado = Math.round((real.mapa[k] ? real.mapa[k].v : 0) * 100) / 100;
+        vistos[k] = true;
+      });
+      Object.keys(real.mapa).forEach(function (k) {
+        const o = real.mapa[k];
+        if (vistos[k] || Math.abs(o.v) < 0.005 || !mesesAba[o.ano * 100 + o.mes]) return; // só meses que têm metas lançadas
+        linhas.push({ ano: o.ano, mes: o.mes, grupo: o.grupo, vendedor: o.vendedor, meta: 0, realizado: Math.round(o.v * 100) / 100 });
+      });
+    }
+  } catch (eReal) { fonte = "planilha (erro no ERP: " + (eReal.message || eReal) + ")"; }
+  return { ok: true, linhas: linhas, fonteRealizado: fonte };
 }
 
 // Valida usuario/senha contra a aba "usuarios". Devolve { ok, admin, nome }.
