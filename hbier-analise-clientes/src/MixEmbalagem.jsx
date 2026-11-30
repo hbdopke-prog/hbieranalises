@@ -106,13 +106,23 @@ export default function MixEmbalagem({ produtosDados, produtosNomes, produtosPer
   if (chaveMesAtual && periodos.includes(chaveMesAtual)) linhasPeriodo.push([`${labelMes(chaveMesAtual)} (em andamento)`, somaIntervalo(chaveMesAtual, chaveMesAtual)]);
   linhasPeriodo.push([`Período do gráfico (${ini ? labelMes(ini) : ""} a ${fim ? labelMes(fim) : ""})`, somaIntervalo(ini, fim)]);
 
+  // média mensal do período do gráfico: média dos % de cada mês e média mensal do valor (só meses fechados com venda)
+  const mesesMedia = meses.filter(c => c !== chaveMesAtual && somaIntervalo(c, c).tot[medida] > 0);
+  const media = (() => {
+    const n = mesesMedia.length; const r = { n, pct: {}, val: {}, tot: 0 };
+    itens.forEach(i => { r.pct[i.id] = 0; r.val[i.id] = 0; });
+    mesesMedia.forEach(c => { const o = somaIntervalo(c, c); itens.forEach(i => { r.pct[i.id] += (pct(o, i.id) || 0) / n; r.val[i.id] += val(o, i.id) / n; }); r.tot += o.tot[medida] / n; });
+    return r;
+  })();
+
   const unidade = medida === "fat" ? "faturamento" : "litros";
   const fmtV = v => (medida === "fat" ? fmtMoeda(v) : fmtL(v));
 
   function exportar() {
     baixarExcel([
       { nome: "Resumo", linhas: [["Período", ...itens.flatMap(i => [`${i.nome} (R$)`, `${i.nome} (L)`, `${i.nome} % fat.`, `${i.nome} % litros`]), "Total (R$)", "Total (L)"],
-        ...linhasPeriodo.map(([rot, o]) => [rot, ...itens.flatMap(i => { const t = o.t[i.id] || { fat: 0, lit: 0 }; return [Math.round(t.fat), Math.round(t.lit), o.tot.fat ? t.fat / o.tot.fat : "", o.tot.lit ? t.lit / o.tot.lit : ""]; }), Math.round(o.tot.fat), Math.round(o.tot.lit)])] },
+        ...linhasPeriodo.map(([rot, o]) => [rot, ...itens.flatMap(i => { const t = o.t[i.id] || { fat: 0, lit: 0 }; return [Math.round(t.fat), Math.round(t.lit), o.tot.fat ? t.fat / o.tot.fat : "", o.tot.lit ? t.lit / o.tot.lit : ""]; }), Math.round(o.tot.fat), Math.round(o.tot.lit)]),
+        ...(media.n ? [[`Média mensal (${media.n} meses fechados, ${unidade})`, ...itens.flatMap(i => ["", "", "", ""].map((_, k) => (k === (medida === "fat" ? 0 : 1) ? Math.round(media.val[i.id]) : k === (medida === "fat" ? 2 : 3) ? media.pct[i.id] : ""))), medida === "fat" ? Math.round(media.tot) : "", medida === "lit" ? Math.round(media.tot) : ""]] : [])] },
       { nome: "Mês a mês", linhas: [["Mês", ...itens.flatMap(i => [`${i.nome} (R$)`, `${i.nome} (L)`, `${i.nome} % fat.`, `${i.nome} % litros`]), "Total (R$)", "Total (L)"],
         ...meses.map(c => { const o = somaIntervalo(c, c); return [labelMes(c), ...itens.flatMap(i => { const t = o.t[i.id] || { fat: 0, lit: 0 }; return [Math.round(t.fat), Math.round(t.lit), o.tot.fat ? t.fat / o.tot.fat : "", o.tot.lit ? t.lit / o.tot.lit : ""]; }), Math.round(o.tot.fat), Math.round(o.tot.lit)]; })] },
     ]);
@@ -154,6 +164,13 @@ export default function MixEmbalagem({ produtosDados, produtosNomes, produtosPer
                 <td style={td}>{fmtV(o.tot[medida])}</td>
               </tr>
             ))}
+            {media.n > 0 && (
+              <tr style={{ background: "rgba(201,151,0,0.10)" }}>
+                <td style={{ ...tdL, color: OURO, fontWeight: 700, borderTop: "2px solid #444" }}>Média mensal ({media.n} meses fechados do gráfico)</td>
+                {itens.map(i => <td key={i.id} style={{ ...td, borderTop: "2px solid #444" }}><strong style={{ color: "#fff" }}>{fmtPct(media.pct[i.id])}</strong> <span style={{ color: "#8a948d", fontSize: 11 }}>{fmtV(media.val[i.id])}</span></td>)}
+                <td style={{ ...td, borderTop: "2px solid #444", fontWeight: 700 }}>{fmtV(media.tot)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
