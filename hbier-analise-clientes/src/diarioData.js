@@ -1,0 +1,33 @@
+// Dados diários do ERP (doGet?diario=1), compartilhados entre abas: cache em memória + localStorage (abre na hora, atualiza em segundo plano)
+let CACHE = null;
+let PROMESSA = null;
+const CHAVE = "hbier-diario-v1";
+export function diarioEmCache() {
+  if (CACHE) return CACHE;
+  try { const t = localStorage.getItem(CHAVE); if (t) { const j = JSON.parse(t); if (j && Array.isArray(j.linhas)) { CACHE = j; return j; } } } catch (e) { /* sem cache local */ }
+  return null;
+}
+export function carregarDiario(gasUrl) {
+  if (PROMESSA) return PROMESSA;
+  PROMESSA = fetch(`${gasUrl}?diario=1`).then(r => r.json()).then(j => {
+    if (!j || !j.ok) throw new Error((j && j.erro) || "Não foi possível carregar os dados diários.");
+    if (!Array.isArray(j.clientes) || !Array.isArray(j.linhas)) throw new Error("O Apps Script ainda está na versão antiga. Cole o Code.gs v4.1 e publique uma NOVA VERSÃO da implantação.");
+    CACHE = j;
+    try { localStorage.setItem(CHAVE, JSON.stringify(j)); } catch (e) { /* cota cheia */ }
+    return j;
+  }).finally(() => { setTimeout(() => { PROMESSA = null; }, 60000); });
+  return PROMESSA;
+}
+// vendedor dominante (maior faturamento) de cada cliente: { codigo: nome }
+export function vendedorPorCliente(j) {
+  const soma = {};
+  for (const l of j.linhas) { const k = l[1] * 1000 + l[3]; soma[k] = (soma[k] || 0) + l[6]; }
+  const melhor = {};
+  for (const k of Object.keys(soma)) {
+    const ci = Math.floor(k / 1000), vi = k % 1000;
+    if (!melhor[ci] || soma[k] > melhor[ci][1]) melhor[ci] = [vi, soma[k]];
+  }
+  const out = {};
+  for (const ci of Object.keys(melhor)) out[String(j.clientes[ci][0])] = j.vendedores[melhor[ci][0]];
+  return out;
+}

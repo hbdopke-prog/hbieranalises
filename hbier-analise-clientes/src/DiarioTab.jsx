@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { carregarDiario, diarioEmCache } from "./diarioData.js";
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 
 /*
@@ -105,9 +106,8 @@ async function baixarExcel(abas) {
   XLSX.writeFile(wb, `HBier_Diario_Semanal_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
-let CACHE = null; // fica guardado ao trocar de aba
 export default function DiarioTab({ gasUrl }) {
-  const [dados, setDados] = useState(CACHE);
+  const [dados, setDados] = useState(() => diarioEmCache());
   const [erro, setErro] = useState("");
   const [agr, setAgr] = useState("semana");
   const [medida, setMedida] = useState("valor");
@@ -123,23 +123,15 @@ export default function DiarioTab({ gasUrl }) {
   useEffect(() => {
     let vivo = true;
     const aplicar = (j, manterFiltros) => {
-      CACHE = j; setDados(j);
+      setDados(j);
       if (manterFiltros) return;
       const f = j.ate || (j.linhas.length ? j.linhas[j.linhas.length - 1][0] : "");
       setFim(f); setIni(f ? addDias(f, -83) : "");
     };
-    let temLocal = !!CACHE;
-    if (CACHE) aplicar(CACHE, false);
-    else {
-      try { const t = localStorage.getItem("hbier-diario-v1"); if (t) { const j = JSON.parse(t); if (j && Array.isArray(j.linhas)) { aplicar(j, false); temLocal = true; } } } catch (e) { /* sem cache local */ }
-    }
-    fetch(`${gasUrl}?diario=1`).then(r => r.json()).then(j => {
-      if (!vivo) return;
-      if (!j || !j.ok) { if (!temLocal) setErro((j && j.erro) || "Não foi possível carregar os dados diários."); return; }
-      if (!Array.isArray(j.clientes) || !Array.isArray(j.linhas)) { setErro("O Apps Script ainda está na versão antiga. Cole o Code.gs v4.1 no Apps Script e publique uma NOVA VERSÃO da implantação (Implantar → Gerenciar implantações → Editar → Nova versão)."); return; }
-      aplicar(j, temLocal);
-      try { localStorage.setItem("hbier-diario-v1", JSON.stringify(j)); } catch (e) { /* cota cheia: segue sem cache local */ }
-    }).catch(() => vivo && !temLocal && setErro("Falha ao buscar os dados diários. Tente recarregar o app."));
+    const local = diarioEmCache();
+    if (local) aplicar(local, false);
+    carregarDiario(gasUrl).then(j => { if (vivo) aplicar(j, !!local); })
+      .catch(e => { if (vivo && !local) setErro(e.message || "Falha ao buscar os dados diários. Tente recarregar o app."); });
     return () => { vivo = false; };
   }, [gasUrl]);
 
@@ -270,7 +262,7 @@ export default function DiarioTab({ gasUrl }) {
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}><span style={{ color: "#8a948d", fontSize: 12 }}>Agrupar</span>
             {[["dia", "Dia"], ["semana", "Semana"], ["mes", "Mês"]].map(([id, n]) => <button key={id} style={pill(agr === id)} onClick={() => setAgr(id)}>{n}</button>)}</div>
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}><span style={{ color: "#8a948d", fontSize: 12 }}>Exibir</span>
-            {[["valor", "Valor"], ["litros", "Litros"], ["un", "Unidades"]].map(([id, n]) => <button key={id} style={pill(medida === id, "#4a90d9")} onClick={() => setMedida(id)}>{n}</button>)}</div>
+            {[["valor", "Valor"], ["litros", "Litros"], ["un", "Unidades"]].map(([id, n]) => <button key={id} style={pill(medida === id, "#7CCB92")} onClick={() => setMedida(id)}>{n}</button>)}</div>
           <label style={{ color: "#ddd", fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
             <input type="checkbox" checked={comparar} onChange={e => setComparar(e.target.checked)} /> Comparar com o ano anterior
           </label>

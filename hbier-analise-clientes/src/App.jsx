@@ -20,7 +20,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.79";
+const APP_VERSION = "v10.80";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const DiarioTab = lazy(() => import("./DiarioTab.jsx"));
@@ -157,8 +157,8 @@ function janelaAnoAnterior(rows, chaveReferencia, n) {
 }
 
 // Paleta de cores pra distinguir anos sobrepostos no mesmo gráfico (12 meses no eixo X)
-const PALETA_PIZZA10 = ["#025F1D", "#C99700", "#4a90d9", "#d9534f", "#9b59b6", "#3FAE5F", "#e67e22", "#1abc9c", "#f1c40f", "#e84393"];
-const PALETA_ANOS = ["#025F1D", "#C99700", "#4a90d9", "#d9534f", "#9b59b6", "#3FAE5F", "#e67e22", "#1abc9c"];
+const PALETA_PIZZA10 = ["#025F1D", "#C99700", "#E6E0CC", "#d9534f", "#9b59b6", "#3FAE5F", "#e67e22", "#1abc9c", "#f1c40f", "#e84393"];
+const PALETA_ANOS = ["#025F1D", "#C99700", "#E6E0CC", "#d9534f", "#9b59b6", "#3FAE5F", "#e67e22", "#1abc9c"];
 // Grupos/canais que pesam muito nos filtros "Todos" (consumo interno, eventos, venda online -
 // muitos clientes/pedidos de baixo valor unitário) e por isso ficam DE FORA da seleção padrão.
 // Detecta pelo PADRÃO de numeração da empresa (5.xxx = consumo direto, 6.xxx = eventos) e pela
@@ -786,13 +786,13 @@ function CardAnualCompleto({ dados, projecao, mostrarTrimestres }) {
                   {fmtLitros(t.totalLit)}<PctInline variacao={t.variacaoLit} />
                 </div>
                 <div style={{ color: "#888", fontSize: 10 }}>Média/mês: {fmtLitros(t.mediaLit)}</div>
-                <div style={{ color: "#4a90d9", fontSize: 10, fontWeight: 700, marginBottom: 6 }}>{t.pctLit.toFixed(1)}% do ano</div>
+                <div style={{ color: "#7CCB92", fontSize: 10, fontWeight: 700, marginBottom: 6 }}>{t.pctLit.toFixed(1)}% do ano</div>
                 <div style={{ color: "#666", fontSize: 9 }}>Faturamento total</div>
                 <div style={{ color: "#fff", fontWeight: 700, fontSize: 13 }}>
                   {fmtMoeda(t.totalFat)}<PctInline variacao={t.variacaoFat} />
                 </div>
                 <div style={{ color: "#888", fontSize: 10 }}>Média/mês: {fmtMoeda(t.mediaFat)}</div>
-                <div style={{ color: "#4a90d9", fontSize: 10, fontWeight: 700 }}>{t.pctFat.toFixed(1)}% do ano</div>
+                <div style={{ color: "#7CCB92", fontSize: 10, fontWeight: 700 }}>{t.pctFat.toFixed(1)}% do ano</div>
               </div>
             ))}
           </div>
@@ -1040,7 +1040,7 @@ function BotaoExcel({ nomeAba, gerar }) {
 function BotaoImprimir({ label }) {
   return (
     <button onClick={() => window.print()} style={{
-      background: "transparent", border: "1px solid #4a90d9", color: "#4a90d9",
+      background: "transparent", border: "1px solid #7CCB92", color: "#7CCB92",
       borderRadius: 6, padding: "7px 12px", fontSize: 12, cursor: "pointer", fontWeight: 600,
       display: "flex", alignItems: "center", gap: 6,
     }}>
@@ -1906,7 +1906,7 @@ function ComparacaoTab() {
             </Section>
           </div>
 
-          <div style={{ background: "rgba(74,144,217,0.05)", border: "1px solid rgba(74,144,217,0.2)", borderRadius: 12, padding: 16 }}>
+          <div style={{ background: "rgba(124,203,146,0.05)", border: "1px solid rgba(124,203,146,0.2)", borderRadius: 12, padding: 16 }}>
             <Section title="Litros" icon={<Droplets size={18} color="#C99700" />}>
               <ResponsiveContainer width="100%" height={260}>
                 <LineChart data={chartLit} margin={{ top: 20, right: 10, left: 0, bottom: 0 }}>
@@ -1948,7 +1948,7 @@ function ComparacaoTab() {
         </>
       )}
 
-      <Section title="Comparar Clientes Específicos (mês a mês)" icon={<GitCompareArrows size={18} color="#4a90d9" />}>
+      <Section title="Comparar Clientes Específicos (mês a mês)" icon={<GitCompareArrows size={18} color="#7CCB92" />}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
           <span style={{ color: "#888", fontSize: 12 }}>
             Cada grupo pode ter 1 cliente só (ex: Redefort) ou vários somados (ex: as 5 lojas Miller) — o gráfico compara os grupos entre si.
@@ -2265,7 +2265,7 @@ function CardClienteDashboard({ posicao, nome, metricas }) {
         #{posicao} · {nome}
       </div>
       <AvisoMesAndamento emAndamento={metricas.emAndamentoRow} rowsFechados={metricas.rowsFechados} />
-      <div style={{ background: "rgba(74,144,217,0.06)", border: "1px solid rgba(74,144,217,0.22)", borderRadius: 10, padding: 12, display: "flex", gap: 20, flexWrap: "wrap" }}>
+      <div style={{ background: "rgba(124,203,146,0.06)", border: "1px solid rgba(124,203,146,0.22)", borderRadius: 10, padding: 12, display: "flex", gap: 20, flexWrap: "wrap" }}>
         {metricas.ultimoMesFechado && (
           <JanelaMetrica label={`Último mês fechado`} periodoTexto={metricas.ultimoMesFechado.mesTexto} meses={metricas.ultimoMesFechado.meses}
             fat={metricas.ultimoMesFechado.fat} lit={metricas.ultimoMesFechado.lit} precoLitro={metricas.ultimoMesFechado.precoLitro}
@@ -2400,9 +2400,9 @@ function TabelaHeatmapCategoria({ linhas, rotuloColuna, unidade, dadosCompletos,
             <th style={{ ...thStyle, color: "#C99700" }}>Média/mês</th>
             {mostrarMedia7d && (
               <>
-                <th style={{ ...thStyle, color: "#4a90d9", borderLeft: "2px solid #444" }}>Média 7d (últ. mês)</th>
-                <th style={{ ...thStyle, color: "#4a90d9" }}>Média 7d (últ. 3 meses)</th>
-                <th style={{ ...thStyle, color: "#4a90d9" }}>Média 7d (período)</th>
+                <th style={{ ...thStyle, color: "#7CCB92", borderLeft: "2px solid #444" }}>Média 7d (últ. mês)</th>
+                <th style={{ ...thStyle, color: "#7CCB92" }}>Média 7d (últ. 3 meses)</th>
+                <th style={{ ...thStyle, color: "#7CCB92" }}>Média 7d (período)</th>
               </>
             )}
           </tr>
@@ -2467,9 +2467,9 @@ function TabelaHeatmapCategoria({ linhas, rotuloColuna, unidade, dadosCompletos,
                 </td>
                 {mostrarMedia7d && (
                   <>
-                    <td title="Estimativa: total do último mês visível na tela ÷ dias do mês × 7" style={{ ...tdStyle, fontWeight: 700, color: "#4a90d9", background: "rgba(74,144,217,0.06)", borderLeft: "2px solid #444", cursor: "default" }}>{formatador(media7dUltimoMes)}</td>
-                    <td title="Estimativa: total dos últimos 3 meses visíveis na tela ÷ dias corridos × 7" style={{ ...tdStyle, fontWeight: 700, color: "#4a90d9", background: "rgba(74,144,217,0.06)", cursor: "default" }}>{formatador(media7d3Meses)}</td>
-                    <td title="Estimativa: total do período selecionado na tabela ÷ dias corridos × 7" style={{ ...tdStyle, fontWeight: 700, color: "#4a90d9", background: "rgba(74,144,217,0.06)", cursor: "default" }}>{formatador(media7dPeriodo)}</td>
+                    <td title="Estimativa: total do último mês visível na tela ÷ dias do mês × 7" style={{ ...tdStyle, fontWeight: 700, color: "#7CCB92", background: "rgba(124,203,146,0.06)", borderLeft: "2px solid #444", cursor: "default" }}>{formatador(media7dUltimoMes)}</td>
+                    <td title="Estimativa: total dos últimos 3 meses visíveis na tela ÷ dias corridos × 7" style={{ ...tdStyle, fontWeight: 700, color: "#7CCB92", background: "rgba(124,203,146,0.06)", cursor: "default" }}>{formatador(media7d3Meses)}</td>
+                    <td title="Estimativa: total do período selecionado na tabela ÷ dias corridos × 7" style={{ ...tdStyle, fontWeight: 700, color: "#7CCB92", background: "rgba(124,203,146,0.06)", cursor: "default" }}>{formatador(media7dPeriodo)}</td>
                   </>
                 )}
               </tr>
@@ -2528,9 +2528,9 @@ function TabelaHeatmapCategoria({ linhas, rotuloColuna, unidade, dadosCompletos,
                 </td>
                 {mostrarMedia7d && (
                   <>
-                    <td style={{ ...tdStyle, fontWeight: 800, color: "#4a90d9", background: "rgba(74,144,217,0.14)", borderLeft: "2px solid #444", borderTop: "2px solid #444" }}>{formatador(media7dUltimoMesTotal)}</td>
-                    <td style={{ ...tdStyle, fontWeight: 800, color: "#4a90d9", background: "rgba(74,144,217,0.14)", borderTop: "2px solid #444" }}>{formatador(media7d3MesesTotal)}</td>
-                    <td style={{ ...tdStyle, fontWeight: 800, color: "#4a90d9", background: "rgba(74,144,217,0.14)", borderTop: "2px solid #444" }}>{formatador(media7dPeriodoTotal)}</td>
+                    <td style={{ ...tdStyle, fontWeight: 800, color: "#7CCB92", background: "rgba(124,203,146,0.14)", borderLeft: "2px solid #444", borderTop: "2px solid #444" }}>{formatador(media7dUltimoMesTotal)}</td>
+                    <td style={{ ...tdStyle, fontWeight: 800, color: "#7CCB92", background: "rgba(124,203,146,0.14)", borderTop: "2px solid #444" }}>{formatador(media7d3MesesTotal)}</td>
+                    <td style={{ ...tdStyle, fontWeight: 800, color: "#7CCB92", background: "rgba(124,203,146,0.14)", borderTop: "2px solid #444" }}>{formatador(media7dPeriodoTotal)}</td>
                   </>
                 )}
               </tr>
@@ -2953,10 +2953,10 @@ function DashboardTab() {
 
         <div style={{ marginTop: 20 }}>
           <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
-            <button onClick={() => setModoGraficoHeatmap("individual")} style={modoBtnStyle(modoGraficoHeatmap === "individual", "#4a90d9")}>
+            <button onClick={() => setModoGraficoHeatmap("individual")} style={modoBtnStyle(modoGraficoHeatmap === "individual", "#7CCB92")}>
               Grupos individuais
             </button>
-            <button onClick={() => setModoGraficoHeatmap("agrupado")} style={modoBtnStyle(modoGraficoHeatmap === "agrupado", "#4a90d9")}>
+            <button onClick={() => setModoGraficoHeatmap("agrupado")} style={modoBtnStyle(modoGraficoHeatmap === "agrupado", "#7CCB92")}>
               Agrupar grupos
             </button>
           </div>
@@ -3088,7 +3088,7 @@ function DashboardTab() {
         </Section>
       )}
 
-      <Section title="Top N · Maiores Crescimentos e Quedas" icon={<GitCompareArrows size={18} color="#4a90d9" />}>
+      <Section title="Top N · Maiores Crescimentos e Quedas" icon={<GitCompareArrows size={18} color="#7CCB92" />}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
           <span style={{ color: "#888", fontSize: 12 }}>Tamanho do Top:</span>
           <select value={tamanhoTopN} onChange={e => setTamanhoTopN(Number(e.target.value))} style={selectStyle}>
@@ -4019,7 +4019,7 @@ function MesTab() {
           <button onClick={() => setOrdenacao("faturamento")} style={modoBtnStyle(ordenacao === "faturamento", "#025F1D")}>
             <TrendingUp size={13} /> Faturamento
           </button>
-          <button onClick={() => setOrdenacao("precoLitro")} style={modoBtnStyle(ordenacao === "precoLitro", "#4a90d9")}>
+          <button onClick={() => setOrdenacao("precoLitro")} style={modoBtnStyle(ordenacao === "precoLitro", "#7CCB92")}>
             <Droplets size={13} /> Preço/L
           </button>
         </div>
@@ -4057,7 +4057,7 @@ function MesTab() {
                       <td style={{ ...tdStyle, fontWeight: ordenacao === "faturamento" ? 800 : 400, color: ordenacao === "faturamento" ? "#3FAE5F" : "#ddd" }}>
                         {fmtMoeda(c.fat)}<PctInline variacao={c.varFat} />
                       </td>
-                      <td style={{ ...tdStyle, fontWeight: ordenacao === "precoLitro" ? 800 : 400, color: ordenacao === "precoLitro" ? "#4a90d9" : "#ddd" }}>{fmtPrecoLitro(c.precoLitro)}</td>
+                      <td style={{ ...tdStyle, fontWeight: ordenacao === "precoLitro" ? 800 : 400, color: ordenacao === "precoLitro" ? "#7CCB92" : "#ddd" }}>{fmtPrecoLitro(c.precoLitro)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -4351,10 +4351,10 @@ function EstoqueTab() {
       {produtosComEstoque.length > 0 && (
         <Section title="Tempo de Estoque" icon={<Package size={18} color="#C99700" />}>
           <div style={{ background: "#15201A", border: "1px solid #333", borderRadius: 8, padding: 12, marginBottom: 16 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, background: "rgba(74,144,217,0.06)", border: "1px solid rgba(74,144,217,0.25)", borderRadius: 8, padding: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, background: "rgba(124,203,146,0.06)", border: "1px solid rgba(124,203,146,0.25)", borderRadius: 8, padding: 10 }}>
               <span style={{ color: "#888", fontSize: 12 }}>% de crescimento esperado vs ano passado (usado nas colunas "ano passado"):</span>
               <input type="number" min="0" max="500" value={pctCrescimento} onChange={e => setPctCrescimento(Math.max(0, Number(e.target.value) || 0))}
-                style={{ width: 65, background: "#0E1510", border: "1px solid #4a90d9", borderRadius: 6, color: "#fff", padding: "6px 8px", fontSize: 13 }} />
+                style={{ width: 65, background: "#0E1510", border: "1px solid #7CCB92", borderRadius: 6, color: "#fff", padding: "6px 8px", fontSize: 13 }} />
               <span style={{ color: "#666", fontSize: 11 }}>% (100% = repete exatamente o ritmo do ano passado; 120% = espera 20% de crescimento)</span>
             </div>
 
@@ -4399,7 +4399,7 @@ function EstoqueTab() {
                   <th style={thStyle}>Estoque (L)</th>
                   {[30, 60, 90, 120].map(d => (
                     <React.Fragment key={d}>
-                      <th style={{ ...thStyle, color: "#4a90d9", borderLeft: "2px solid #444" }}>Ano passado ({d}d)</th>
+                      <th style={{ ...thStyle, color: "#7CCB92", borderLeft: "2px solid #444" }}>Ano passado ({d}d)</th>
                       <th style={{ ...thStyle, color: String(d) === baseDestaque ? "#C99700" : "#fff" }}>Recente ({d}d)</th>
                     </React.Fragment>
                   ))}
@@ -4430,7 +4430,7 @@ function EstoqueTab() {
                         <React.Fragment key={d}>
                           <td title={`Estimativa de venda (ano passado × ${pctCrescimento}%): ${fmtLitros(l.bases[d].anoPassado.taxaDiaria)}/dia`} style={{
                             ...tdStyle, borderLeft: "2px solid #444",
-                            color: alertaAno ? "#e0645a" : "#4a90d9",
+                            color: alertaAno ? "#e0645a" : "#7CCB92",
                           }}>
                             <div>{vAno != null ? (cortadoAno ? "150+ dias" : `${vAno.toFixed(1)} dias`) : "-"}{alertaAno ? " ⚠" : ""}</div>
                             {dataAno && <div style={{ fontSize: 10, color: "#888", fontWeight: 400, marginTop: 2 }}>Acaba em {dataAno}</div>}
@@ -4668,7 +4668,7 @@ function ProjecaoVendasTab() {
                   <tr>
                     <th style={thStyle}>Mês</th>
                     <th style={{ ...thStyle, color: "#3FAE5F" }}>Novos</th>
-                    <th style={{ ...thStyle, color: "#4a90d9" }}>Existentes</th>
+                    <th style={{ ...thStyle, color: "#7CCB92" }}>Existentes</th>
                     <th style={thStyle}>Total</th>
                   </tr>
                 </thead>
@@ -4677,7 +4677,7 @@ function ProjecaoVendasTab() {
                     <tr key={m.chave}>
                       <td style={{ ...tdStyle, fontWeight: 700, color: "#fff" }}>{labelMes(m.chave)}</td>
                       <td style={{ ...tdStyle, color: "#3FAE5F" }}>{fmtMoeda(m.fatNovos)}</td>
-                      <td style={{ ...tdStyle, color: "#4a90d9" }}>{fmtMoeda(m.fatExistentes)}</td>
+                      <td style={{ ...tdStyle, color: "#7CCB92" }}>{fmtMoeda(m.fatExistentes)}</td>
                       <td style={{ ...tdStyle, fontWeight: 700, color: "#fff" }}>{fmtMoeda(m.total)}</td>
                     </tr>
                   ))}
@@ -4686,16 +4686,16 @@ function ProjecaoVendasTab() {
             </div>
           </Section>
 
-          <Section title={`Projeção Combinada · Fim de ${analise.anoAnalise}`} icon={<GitCompareArrows size={18} color="#4a90d9" />}>
+          <Section title={`Projeção Combinada · Fim de ${analise.anoAnalise}`} icon={<GitCompareArrows size={18} color="#7CCB92" />}>
             <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
-              <button onClick={() => setRitmo("ultimoMes")} style={modoBtnStyle(ritmo === "ultimoMes", "#4a90d9")}>Ritmo: último mês fechado</button>
-              <button onClick={() => setRitmo("media3")} style={modoBtnStyle(ritmo === "media3", "#4a90d9")}>Ritmo: média últimos 3 meses</button>
-              <button onClick={() => setRitmo("anoAnterior")} style={modoBtnStyle(ritmo === "anoAnterior", "#4a90d9")}>Mesmo mês do ano passado</button>
+              <button onClick={() => setRitmo("ultimoMes")} style={modoBtnStyle(ritmo === "ultimoMes", "#7CCB92")}>Ritmo: último mês fechado</button>
+              <button onClick={() => setRitmo("media3")} style={modoBtnStyle(ritmo === "media3", "#7CCB92")}>Ritmo: média últimos 3 meses</button>
+              <button onClick={() => setRitmo("anoAnterior")} style={modoBtnStyle(ritmo === "anoAnterior", "#7CCB92")}>Mesmo mês do ano passado</button>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: ritmo === "anoAnterior" ? 8 : 16, flexWrap: "wrap" }}>
               <span style={{ color: "#888", fontSize: 12 }}>{ritmo === "anoAnterior" ? "% de ajuste sobre a base (ano passado):" : "% de ajuste sobre o ritmo (100% = sem ajuste):"}</span>
               <input type="number" min="0" max="300" value={pctAjuste} onChange={e => setPctAjuste(Math.max(0, Number(e.target.value) || 0))}
-                style={{ width: 65, background: "#0E1510", border: "1px solid #4a90d9", borderRadius: 6, color: "#fff", padding: "6px 8px", fontSize: 13 }} />
+                style={{ width: 65, background: "#0E1510", border: "1px solid #7CCB92", borderRadius: 6, color: "#fff", padding: "6px 8px", fontSize: 13 }} />
             </div>
             {ritmo === "anoAnterior" && (
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
@@ -4730,7 +4730,7 @@ function ProjecaoVendasTab() {
                       <th style={thStyle}>Mês (a projetar)</th>
                       <th style={thStyle}>Base: mesmo mês {analise.anoAnalise - 1}</th>
                       <th style={{ ...thStyle, color: "#3FAE5F" }}>+ Novos PDVs ({pctNovos}%)</th>
-                      <th style={{ ...thStyle, color: "#4a90d9" }}>= Total ajustado ({pctAjuste}%)</th>
+                      <th style={{ ...thStyle, color: "#7CCB92" }}>= Total ajustado ({pctAjuste}%)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -4739,7 +4739,7 @@ function ProjecaoVendasTab() {
                         <td style={{ ...tdStyle, fontWeight: 700, color: "#fff" }}>{labelMes(d.chave)}</td>
                         <td style={tdStyle}>{labelMes(d.chaveAnoPassado)}: {fmtMoeda(d.valorBaseAnoPassado)} → {fmtMoeda(d.valorBaseAjustado)}</td>
                         <td style={{ ...tdStyle, color: "#3FAE5F" }}>{fmtMoeda(d.valorNovosAjustado)}</td>
-                        <td style={{ ...tdStyle, fontWeight: 700, color: "#4a90d9" }}>{fmtMoeda(d.valorTotal)}</td>
+                        <td style={{ ...tdStyle, fontWeight: 700, color: "#7CCB92" }}>{fmtMoeda(d.valorTotal)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -6350,7 +6350,7 @@ function PlanejamentoProducao() {
                           <td style={{ ...td, color: "#3FAE5F", fontWeight: 700 }}>{L(n.necessario)}</td>
                           <td style={td}><input type="number" min="1" placeholder={n.diasEstiloBase ? String(n.diasEstiloBase) : "preencher"} value={diasMes[kx] ?? ""} onChange={e => setDiasMes(p => ({ ...p, [kx]: e.target.value }))} style={{ ...inputNum, width: 54, borderColor: (diasMes[kx] || diasEstilo[n.estilo]) ? "#C99700" : n.dias ? "#444" : "#e57373" }} title={n.diasReceita ? `receita: ${n.diasReceita} dias` : "sem prazo na receita"} /></td>
                           <td style={td}>{(n.petProd / CAPACIDADE_ENVASE_PET_DIA).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</td>
-                          <td style={td}><button style={{ ...btn("#4a90d9"), padding: "2px 8px" }} onClick={() => setExpandidos(p => ({ ...p, [kx]: !p[kx] }))}>{expandidos[kx] ? "ocultar" : "por quê?"}</button></td>
+                          <td style={td}><button style={{ ...btn("#7CCB92"), padding: "2px 8px" }} onClick={() => setExpandidos(p => ({ ...p, [kx]: !p[kx] }))}>{expandidos[kx] ? "ocultar" : "por quê?"}</button></td>
                         </tr>
                         {expandidos[kx] && (
                           <tr><td colSpan={10} style={{ ...td, textAlign: "left", background: "#101010" }}>
@@ -6393,7 +6393,7 @@ function PlanejamentoProducao() {
                 <strong style={{ color: "#fff", fontSize: 13, minWidth: 140 }}>{c.nome}</strong>
                 <span style={{ fontSize: 11, color: "#888" }}>salvo em {new Date(c.salvoEm).toLocaleString("pt-BR")}</span>
                 <span style={{ fontSize: 11, color: "#aaa", flex: "1 1 220px" }}>{Object.entries(c.resumo || {}).sort().map(([k, v]) => `${labelMes(k)}: ${L(v)} L`).join(" · ")}</span>
-                <button style={{ ...btn("#4a90d9"), padding: "3px 10px" }} onClick={() => carregarCenario(c)}>Carregar</button>
+                <button style={{ ...btn("#7CCB92"), padding: "3px 10px" }} onClick={() => carregarCenario(c)}>Carregar</button>
                 <button style={{ ...btn("#e57373"), padding: "3px 10px" }} onClick={() => excluirCenario(c)}>Excluir</button>
               </div>
             ))}
@@ -6428,7 +6428,7 @@ function PlanejamentoProducao() {
         )}
         <div style={{ fontSize: 12, color: "#aaa" }}>Período<br />
           <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
-            {[["30", "30 dias"], ["mes", "Mês"], ["60", "60 dias"], ["90", "90 dias"]].map(([v, t]) => <button key={v} onClick={() => setVista(v)} style={modoBtnStyle(vista === v, "#4a90d9")}>{t}</button>)}
+            {[["30", "30 dias"], ["mes", "Mês"], ["60", "60 dias"], ["90", "90 dias"]].map(([v, t]) => <button key={v} onClick={() => setVista(v)} style={modoBtnStyle(vista === v, "#7CCB92")}>{t}</button>)}
           </div>
         </div>
         {vista === "mes" && (
@@ -6440,8 +6440,8 @@ function PlanejamentoProducao() {
         )}
         <div style={{ fontSize: 12, color: "#aaa" }}>Detalhe<br />
           <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
-            <button onClick={() => setGranular("dia")} style={modoBtnStyle(granular === "dia", "#4a90d9")}>Dia a dia</button>
-            <button onClick={() => setGranular("semana")} style={modoBtnStyle(granular === "semana", "#4a90d9")}>Semana a semana</button>
+            <button onClick={() => setGranular("dia")} style={modoBtnStyle(granular === "dia", "#7CCB92")}>Dia a dia</button>
+            <button onClick={() => setGranular("semana")} style={modoBtnStyle(granular === "semana", "#7CCB92")}>Semana a semana</button>
           </div>
         </div>
       </div>
@@ -7294,13 +7294,13 @@ function ProdutosTab() {
 
           {metricaHeatmap === "litros" && (
             <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
-              <button onClick={() => setUnidadeExibicao("litros")} style={modoBtnStyle(unidadeExibicao === "litros", "#4a90d9")}>
+              <button onClick={() => setUnidadeExibicao("litros")} style={modoBtnStyle(unidadeExibicao === "litros", "#7CCB92")}>
                 <Droplets size={13} /> Litros
               </button>
-              <button onClick={() => setUnidadeExibicao("pallets")} style={modoBtnStyle(unidadeExibicao === "pallets", "#4a90d9")}>
+              <button onClick={() => setUnidadeExibicao("pallets")} style={modoBtnStyle(unidadeExibicao === "pallets", "#7CCB92")}>
                 <Package size={13} /> Pallets
               </button>
-              <button onClick={() => setUnidadeExibicao("unidades")} style={modoBtnStyle(unidadeExibicao === "unidades", "#4a90d9")}>
+              <button onClick={() => setUnidadeExibicao("unidades")} style={modoBtnStyle(unidadeExibicao === "unidades", "#7CCB92")}>
                 <Boxes size={13} /> Unidades
               </button>
             </div>
@@ -7317,10 +7317,10 @@ function ProdutosTab() {
           )}
 
           <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
-            <button onClick={() => setModoDataHeatmap("mes")} style={modoBtnStyle(modoDataHeatmap === "mes", "#4a90d9")}>
+            <button onClick={() => setModoDataHeatmap("mes")} style={modoBtnStyle(modoDataHeatmap === "mes", "#7CCB92")}>
               <Calendar size={13} /> Mês único
             </button>
-            <button onClick={() => setModoDataHeatmap("periodo")} style={modoBtnStyle(modoDataHeatmap === "periodo", "#4a90d9")}>
+            <button onClick={() => setModoDataHeatmap("periodo")} style={modoBtnStyle(modoDataHeatmap === "periodo", "#7CCB92")}>
               <Calendar size={13} /> Período
             </button>
           </div>
@@ -7483,8 +7483,8 @@ function ProdutosTab() {
           2026 gera "Helles 1L 2025" e "Helles 1L 2026"). Envasados em verde clarinho, chopes em amarelo clarinho.
         </div>
         <div className="no-print" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
-          <button onClick={() => setUnidadeGrafico("litros")} style={modoBtnStyle(unidadeGrafico === "litros", "#4a90d9")}><Droplets size={13} /> Litros</button>
-          <button onClick={() => setUnidadeGrafico("unidades")} style={modoBtnStyle(unidadeGrafico === "unidades", "#4a90d9")}><Boxes size={13} /> Unidades</button>
+          <button onClick={() => setUnidadeGrafico("litros")} style={modoBtnStyle(unidadeGrafico === "litros", "#7CCB92")}><Droplets size={13} /> Litros</button>
+          <button onClick={() => setUnidadeGrafico("unidades")} style={modoBtnStyle(unidadeGrafico === "unidades", "#7CCB92")}><Boxes size={13} /> Unidades</button>
           {unidadeGrafico === "unidades" && <span style={{ color: "#666", fontSize: 11 }}>PET 2L, 1L e 500ml = 1 unidade cada. Chope, garrafa e lata não têm unidade definida e não aparecem.</span>}
         </div>
 
@@ -8145,6 +8145,7 @@ export default function App() {
   const [loginDigitado, setLoginDigitado] = useState("");
   const [senhaLogin, setSenhaLogin] = useState(""); // só em memória; usada para pedir as metas ao Apps Script
   const veMetas = loginDigitado === "henrique"; // aba Metas: só o henrique
+  const veDiario = loginDigitado === "henrique"; // aba Diário/Semanal: só o henrique
   const veSomentePlanejamento = ["henrique", "augusto"].includes(loginDigitado); // aba Planejamento restrita aos logins henrique e augusto
   const [tab, setTab] = useState("cliente");
 
@@ -8258,9 +8259,11 @@ export default function App() {
                 <button onClick={() => setTab("novos")} style={tabStyle(tab === "novos")}>
                   <Users size={14} /> Novos Clientes
                 </button>
-                <button onClick={() => setTab("diario")} style={tabStyle(tab === "diario")}>
-                  <Calendar size={14} /> Diário/Semanal
-                </button>
+                {veDiario && (
+                  <button onClick={() => setTab("diario")} style={tabStyle(tab === "diario")}>
+                    <Calendar size={14} /> Diário/Semanal
+                  </button>
+                )}
                 <button onClick={() => setTab("mes")} style={tabStyle(tab === "mes")}>
                   <Calendar size={14} /> Top Clientes
                 </button>
@@ -8305,10 +8308,10 @@ export default function App() {
               {tab === "global" && isAdmin && <GlobalTab />}
               {tab === "novos" && (
                 <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}>
-                  <NovosClientesTab contexto={contexto} chaveMesAtual={chaveMesAtualReal()} />
+                  <NovosClientesTab contexto={contexto} chaveMesAtual={chaveMesAtualReal()} gasUrl={GAS_URL} />
                 </Suspense>
               )}
-              {tab === "diario" && (
+              {tab === "diario" && veDiario && (
                 <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}>
                   <DiarioTab gasUrl={GAS_URL} />
                 </Suspense>

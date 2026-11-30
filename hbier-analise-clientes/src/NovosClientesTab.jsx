@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { carregarDiario, diarioEmCache, vendedorPorCliente } from "./diarioData.js";
 import {
   ResponsiveContainer, ComposedChart, BarChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from "recharts";
@@ -74,7 +75,7 @@ async function baixarExcel(abas) {
   XLSX.writeFile(wb, `HBier_Novos_Clientes_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
-export default function NovosClientesTab({ contexto, chaveMesAtual }) {
+export default function NovosClientesTab({ contexto, chaveMesAtual, gasUrl }) {
   const { dados, nomes, periodos, grupoDoCliente, labelDoCliente, dataCriacaoDoCliente } = contexto;
 
   const ultimoFechado = useMemo(() => {
@@ -88,6 +89,13 @@ export default function NovosClientesTab({ contexto, chaveMesAtual }) {
   const [fams, setFams] = useState(PADRAO_FAM);
   const [mostrarTodos, setMostrarTodos] = useState(false);
   const [soSemCompra, setSoSemCompra] = useState(false);
+  const [vendPorCli, setVendPorCli] = useState(() => { const d = diarioEmCache(); return d ? vendedorPorCliente(d) : null; });
+  useEffect(() => {
+    let vivo = true;
+    if (gasUrl) carregarDiario(gasUrl).then(j => { if (vivo) setVendPorCli(vendedorPorCliente(j)); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [gasUrl]);
+  const vendDe = n => (vendPorCli ? vendPorCli[String(n.cod)] || "" : "");
 
   const temCriacao = Object.keys(dataCriacaoDoCliente || {}).length > 0;
   const mesesOpcoes = useMemo(() => {
@@ -224,7 +232,7 @@ export default function NovosClientesTab({ contexto, chaveMesAtual }) {
       { nome: "Impacto mensal", linhas: [["Mês", "Novos", "Base antiga", "% novos"], ...serie.map(s => [s.mes, s.Novos, s["Base antiga"], n2(s.share)])] },
       { nome: "Turmas", linhas: [["Mês de cadastro", "Clientes", "Já compraram", "% ativação", "Fat. acumulado", "Ativos 3m", "M0", "M1", "M2", "M3", "M4", "M5", "M6"], ...coortes.map(c => [labelMes(c.mes), c.qtd, c.ativ, n2(c.pctAtiv), n2(c.fat), c.ativos3, ...c.ret.map(n2)])] },
       { nome: "Por tipo", linhas: [["Tipo", "Novos", "Já compraram", "Fat. acumulado", "Ativos 3m", "Fat. últimos 3m"], ...porFam.map(f => [f.nome, f.qtd, f.ativ, n2(f.fat), f.ativos3, n2(f.fat3)])] },
-      { nome: "Clientes novos", linhas: [["Cliente", "Grupo", "Cadastro", "1ª compra", "Meses até 1ª compra", "Fat. acumulado", "Fat. últimos 3m", "Situação"], ...[...novos].sort((a, b) => b.fatTotal - a.fatTotal).map(n => [n.nome, n.grupo, labelMes(n.criac), labelMes(n.prim), n.lag == null ? "" : n.lag, n2(n.fatTotal), n2(n.fat3), status(n)[0]])] },
+      { nome: "Clientes novos", linhas: [["Cliente", "Grupo", "Vendedor", "Cadastro", "1ª compra", "Meses até 1ª compra", "Fat. acumulado", "Fat. últimos 3m", "Situação"], ...[...novos].sort((a, b) => b.fatTotal - a.fatTotal).map(n => [n.nome, n.grupo, vendDe(n), labelMes(n.criac), labelMes(n.prim), n.lag == null ? "" : n.lag, n2(n.fatTotal), n2(n.fat3), status(n)[0]])] },
     ]);
   }
 
@@ -316,6 +324,29 @@ export default function NovosClientesTab({ contexto, chaveMesAtual }) {
             </Tabela>
           </Secao>
 
+          <Secao titulo="Por vendedor" sub="Vendedor = quem mais faturou com o cliente nos últimos 24 meses do ERP (clientes sem venda registrada ficam em 'Sem vendedor'). Mostra quem está convertendo os cadastros novos em compra.">
+            {!vendPorCli ? <div style={{ color: "#8a948d", fontSize: 13 }}>Carregando vendedores do ERP…</div> : (() => {
+              const mapa = {};
+              novos.forEach(n => {
+                const v = vendDe(n) || "Sem vendedor";
+                const o = mapa[v] || (mapa[v] = { v, qtd: 0, ativ: 0, ativos3: 0, fat: 0, fat3: 0, sem: 0 });
+                o.qtd++; if (n.fatTotal > 0) o.ativ++; else o.sem++; if (n.ativo) o.ativos3++; o.fat += n.fatTotal; o.fat3 += n.fat3;
+              });
+              const linhasV = Object.values(mapa).sort((a, b) => b.fat - a.fat);
+              return (
+                <Tabela>
+                  <thead><tr><th style={{ ...th, textAlign: "left" }}>Vendedor</th><th style={th}>Novos</th><th style={th}>Já compraram</th><th style={th}>Sem compra</th><th style={th}>Ativos 3m</th><th style={th}>Fat. acumulado</th><th style={th}>Fat./cliente</th><th style={th}>Últimos 3 meses</th></tr></thead>
+                  <tbody>
+                    {linhasV.map(o => (
+                      <tr key={o.v}><td style={tdL}>{o.v}</td><td style={td}>{o.qtd}</td><td style={td}>{o.ativ} ({fmtPct(o.ativ / o.qtd)})</td><td style={{ ...td, color: o.sem ? VERMELHO : "#ddd" }}>{o.sem}</td>
+                        <td style={td}>{o.ativos3} ({fmtPct(o.ativos3 / o.qtd)})</td><td style={td}>{fmtMoeda(o.fat)}</td><td style={td}>{fmtMoeda(o.fat / o.qtd)}</td><td style={td}>{fmtMoeda(o.fat3)}</td></tr>
+                    ))}
+                  </tbody>
+                </Tabela>
+              );
+            })()}
+          </Secao>
+
           <Secao titulo="Clientes novos, um a um" sub="Ordenados pelo faturamento acumulado. Situação: Ativo (comprou nos últimos 3 meses), Parou (já comprou, mas não nos últimos 3 meses) ou Sem compra (cadastro sem faturamento registrado).">
             <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
               <label style={{ color: "#ddd", fontSize: 13, display: "flex", alignItems: "center", gap: 5 }}>
@@ -324,10 +355,10 @@ export default function NovosClientesTab({ contexto, chaveMesAtual }) {
               <span style={{ color: "#8a948d", fontSize: 12 }}>{lista.length} de {listaBase.length}</span>
             </div>
             <Tabela>
-              <thead><tr><th style={{ ...th, textAlign: "left" }}>Cliente</th><th style={{ ...th, textAlign: "left" }}>Grupo</th><th style={th}>Cadastro</th><th style={th}>1ª compra</th><th style={th}>Fat. acumulado</th><th style={th}>Últimos 3m</th><th style={{ ...th, textAlign: "left" }}>Situação</th></tr></thead>
+              <thead><tr><th style={{ ...th, textAlign: "left" }}>Cliente</th><th style={{ ...th, textAlign: "left" }}>Grupo</th><th style={{ ...th, textAlign: "left" }}>Vendedor</th><th style={th}>Cadastro</th><th style={th}>1ª compra</th><th style={th}>Fat. acumulado</th><th style={th}>Últimos 3m</th><th style={{ ...th, textAlign: "left" }}>Situação</th></tr></thead>
               <tbody>
                 {lista.map(n => { const [txt, cor] = status(n); return (
-                  <tr key={n.cod}><td style={{ ...tdL, color: "#fff" }}>{n.nome}</td><td style={{ ...tdL, color: "#9aa59d" }}>{n.grupo}</td><td style={td}>{labelMes(n.criac)}</td><td style={td}>{labelMes(n.prim)}</td>
+                  <tr key={n.cod}><td style={{ ...tdL, color: "#fff" }}>{n.nome}</td><td style={{ ...tdL, color: "#9aa59d" }}>{n.grupo}</td><td style={{ ...tdL, color: "#9aa59d" }}>{vendDe(n) || "—"}</td><td style={td}>{labelMes(n.criac)}</td><td style={td}>{labelMes(n.prim)}</td>
                     <td style={td}>{fmtMoeda(n.fatTotal)}</td><td style={td}>{fmtMoeda(n.fat3)}</td><td style={{ ...tdL, color: cor, fontWeight: 700 }}>{txt}</td></tr>); })}
               </tbody>
             </Tabela>
