@@ -1,7 +1,10 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v3.6
+ * Versão: v3.7
+ *
+ * v3.7 - O ERP traz só os últimos 24 meses. Os meses ANTERIORES ao primeiro mês completo do ERP
+ * continuam vindo das abas coladas (faturamento, litros, produtos_*), que não mudam mais.
  *
  * v3.6 - DADOS AUTOMÁTICOS DO ERP: se existir a aba "ERP_faturamento" (gravada de hora em
  * hora pelo robô HBier Sync direto do banco do BeerSales), o app passa a usar ela no lugar das
@@ -108,8 +111,23 @@ function doGet(e) {
     const erp = lerERP(ss, cadastro); // null se as abas ERP_ não existirem
     let combinado, produtosPorTipo = [], estoque = [];
     if (erp) {
-      combinado = erp.dados;
-      produtosPorTipo = erp.produtosPorTipo;
+      // meses antigos (antes do 1º mês completo do ERP) continuam vindo das abas coladas
+      let antigos = [], prodAntigos = [];
+      try {
+        antigos = combinar(lerRelatorio(ss, SHEET_FATURAMENTO), lerRelatorio(ss, SHEET_LITROS), cadastro)
+          .filter(function (d) { return d.ano * 100 + d.mes < erp.inicio; });
+      } catch (eAnt) { antigos = []; }
+      try {
+        prodAntigos = combinarProdutos(lerRelatorioProdutos(ss, SHEET_PRODUTOS_FATURAMENTO), lerRelatorioProdutos(ss, SHEET_PRODUTOS_LITROS))
+          .filter(function (p) { return p.ano * 100 + p.mes < erp.inicio; });
+      } catch (ePAnt) { prodAntigos = []; }
+      combinado = antigos.concat(erp.dados);
+      combinado.sort(function (a, b) {
+        if (a.nomeFantasia !== b.nomeFantasia) return a.nomeFantasia.localeCompare(b.nomeFantasia);
+        if (a.ano !== b.ano) return a.ano - b.ano;
+        return a.mes - b.mes;
+      });
+      produtosPorTipo = prodAntigos.concat(erp.produtosPorTipo);
       estoque = erp.estoque;
     } else {
       const faturamento = lerRelatorio(ss, SHEET_FATURAMENTO);
@@ -181,12 +199,19 @@ function lerERP(ss, cadastro) {
   });
   function txt(r, c) { return I[c] === undefined ? "" : String(r[I[c]] === null || r[I[c]] === undefined ? "" : r[I[c]]).trim(); }
   function num(r, c) { return I[c] === undefined ? 0 : (numeroBR(r[I[c]]) || 0); }
+  // 1º mês COMPLETO do ERP (a janela de 24 meses começa no meio de um mês; esse mês parcial fica de fora)
+  let minIso = "";
+  for (let i = 1; i < v.length; i++) { const d = dataParaISO(v[i][I["data"]]); if (d && (!minIso || d < minIso)) minIso = d; }
+  if (!minIso) return null;
+  let inicio = Number(minIso.slice(0, 4)) * 100 + Number(minIso.slice(5, 7));
+  if (minIso.slice(8, 10) !== "01") inicio = (inicio % 100 === 12) ? inicio + 89 : inicio + 1;
   const cli = {}, prod = {}, ana = {}, prodIdx = {}, anaProdutos = [];
   for (let i = 1; i < v.length; i++) {
     const r = v[i];
     if (txt(r, "tipo_mov").toUpperCase() === "N") continue; // segurança: só saídas
     const iso = dataParaISO(r[I["data"]]);
     if (!iso) continue;
+    if (Number(iso.slice(0, 4)) * 100 + Number(iso.slice(5, 7)) < inicio) continue;
     const ano = Number(iso.slice(0, 4)), mes = Number(iso.slice(5, 7)), am = iso.slice(0, 7);
     const codigo = txt(r, "id_cliente"), razao = txt(r, "cliente");
     const litros = num(r, "litros"), valor = num(r, "valor_cobrado_item"), qtde = num(r, "qtde");
@@ -256,7 +281,7 @@ function lerERP(ss, cadastro) {
       if (String(l[0]).trim() === "faturamento" && l[2] instanceof Date) atualizadoEm = l[2].toISOString();
     });
   }
-  return { dados: dados, produtosPorTipo: produtosPorTipo, analitico: analitico, estoque: estoque, atualizadoEm: atualizadoEm };
+  return { dados: dados, produtosPorTipo: produtosPorTipo, analitico: analitico, estoque: estoque, atualizadoEm: atualizadoEm, inicio: inicio };
 }
 
 function numeroBR(bruto) {
