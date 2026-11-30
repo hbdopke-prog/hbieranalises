@@ -1,7 +1,7 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v4.1
+ * Versão: v4.2
  *
  * v4.1 - Visão diária/semanal: doGet?diario=1 devolve o ERP_faturamento enxuto (aba "Diário/Semanal").
  * v4.0 - Metas: o REALIZADO passa a ser calculado do ERP (aba ERP_faturamento, só saídas, valor cobrado)
@@ -447,9 +447,11 @@ function numeroBR(bruto) {
 
 // Aba "tanques": Nome | código | capacidade útil (L) | [opc.] bateladas para encher | [opc.] máx. bateladas por dia
 // | [opc.] cerveja no tanque | [opc.] data da produção | [opc.] litros no tanque  (status atual)
+const MEMO_DATA_ISO_ = {}; // v4.2: formatDate é lento; as mesmas datas se repetem milhares de vezes nas abas ERP_
 function dataParaISO(bruto) {
   if (bruto instanceof Date && !isNaN(bruto.getTime())) {
-    return Utilities.formatDate(bruto, Session.getScriptTimeZone(), "yyyy-MM-dd");
+    const tm = bruto.getTime();
+    return MEMO_DATA_ISO_[tm] || (MEMO_DATA_ISO_[tm] = Utilities.formatDate(bruto, Session.getScriptTimeZone(), "yyyy-MM-dd"));
   }
   const t = String(bruto || "").trim();
   if (!t) return "";
