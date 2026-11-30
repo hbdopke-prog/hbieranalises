@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { carregarDiario, diarioEmCache } from "./diarioData.js";
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from "recharts";
@@ -112,6 +113,73 @@ async function baixarExcel(abas) {
   XLSX.writeFile(wb, `HBier_Metas_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 const n2 = v => (v == null || isNaN(v) ? "" : Number(Number(v).toFixed(2)));
+
+
+/* ---------- ritmo do mês: projeção com sazonalidade (mesmo mês do ano anterior) + alerta ---------- */
+function RitmoDoMes({ gasUrl, porFam, chaveMes }) {
+  const [d, setD] = useState(() => diarioEmCache());
+  useEffect(() => { let vivo = true; carregarDiario(gasUrl).then(j => { if (vivo) setD(j); }).catch(() => {}); return () => { vivo = false; }; }, [gasUrl]);
+  const r = useMemo(() => {
+    if (!d || !d.linhas.length) return null;
+    const ate = d.ate || d.linhas[d.linhas.length - 1][0];
+    const mk = ate.slice(0, 7); if (mk !== chaveMes) return { fora: true, ate, mk };
+    const dia = +ate.slice(8, 10);
+    const [a, m] = mk.split("-").map(Number);
+    const diasMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
+    const mkAnt = `${a - 1}-${pad2(m)}`;
+    const fam = c => { const x = String(c || "").trim().match(/^(\d)/); return x ? x[1] : "?"; };
+    const famCli = d.clientes.map(c => fam(c[2]));
+    const real = {}, antAte = {}, antTot = {};
+    for (const l of d.linhas) {
+      const iso = l[0], k = iso.slice(0, 7), f = famCli[l[1]];
+      if (k === mk) real[f] = (real[f] || 0) + l[6];
+      else if (k === mkAnt) { antTot[f] = (antTot[f] || 0) + l[6]; if (+iso.slice(8, 10) <= dia) antAte[f] = (antAte[f] || 0) + l[6]; }
+    }
+    const linhas = FAMILIAS.map(f => {
+      const meta = (porFam[f.id] && porFam[f.id][chaveMes]) ? porFam[f.id][chaveMes].meta : 0;
+      const rl = real[f.id] || 0;
+      const frac = antTot[f.id] > 0 ? antAte[f.id] / antTot[f.id] : null; // quanto do mês o ano passado já tinha feito nesta data
+      const fracUsada = frac != null && frac >= 0.1 ? frac : dia / diasMes;
+      const proj = rl / fracUsada;
+      return { f, meta, rl, proj, sazonal: frac != null && frac >= 0.1, pct: meta ? rl / meta : null, projPct: meta ? proj / meta : null, falta: Math.max(0, meta - rl), porDia: diasMes > dia ? Math.max(0, meta - rl) / (diasMes - dia) : null };
+    });
+    const T = linhas.reduce((x, o) => ({ meta: x.meta + o.meta, rl: x.rl + o.rl, proj: x.proj + o.proj }), { meta: 0, rl: 0, proj: 0 });
+    return { ate, dia, diasMes, linhas, T };
+  }, [d, porFam, chaveMes]);
+  if (!r) return null;
+  if (r.fora) return null;
+  const { linhas, T, dia, diasMes } = r;
+  const cor = p => (p == null ? "#ddd" : p >= 1 ? VERDE : p >= 0.9 ? OURO : VERMELHO);
+  const risco = linhas.filter(o => o.meta > 0 && o.projPct < 0.9);
+  return (
+    <Secao titulo={`Ritmo de ${labelMes(chaveMes)}`} sub={`Dia ${dia} de ${diasMes}. Projeção = realizado até hoje ÷ fração do mês que o mesmo tipo de cliente já tinha faturado nesta data no ano passado (sazonalidade). Sem histórico, usa o ritmo linear.`}>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+        <Cartao rotulo="Realizado no mês" valor={fmtMoeda(T.rl)} nota={T.meta ? `${fmtPct(T.rl / T.meta)} da meta de ${fmtMoeda(T.meta)}` : ""} />
+        <Cartao rotulo="Projeção de fechamento" valor={fmtMoeda(T.proj)} nota={T.meta ? `${fmtPct(T.proj / T.meta)} da meta` : ""} cor={cor(T.meta ? T.proj / T.meta : null)} />
+        <Cartao rotulo="Falta para a meta" valor={fmtMoeda(Math.max(0, T.meta - T.rl))} nota={diasMes > dia ? `${fmtMoeda(Math.max(0, T.meta - T.rl) / (diasMes - dia))} por dia restante` : "mês encerrado"} />
+      </div>
+      {risco.length > 0 && (
+        <div style={{ border: `1px solid ${VERMELHO}`, background: "rgba(225,6,0,0.08)", borderRadius: 8, padding: "10px 12px", marginBottom: 12, color: "#ffb4a8", fontSize: 13 }}>
+          ⚠️ Abaixo do ritmo (projeção &lt; 90% da meta): {risco.map(o => `${o.f.nome} (${fmtPct(o.projPct)})`).join(", ")}
+        </div>
+      )}
+      <Tabela>
+        <thead><tr><th style={{ ...th, textAlign: "left" }}>Tipo de cliente</th><th style={th}>Meta</th><th style={th}>Realizado</th><th style={th}>% da meta</th><th style={th}>Projeção</th><th style={th}>Projeção ÷ meta</th><th style={th}>Falta</th><th style={th}>Por dia restante</th></tr></thead>
+        <tbody>
+          {linhas.map(o => (
+            <tr key={o.f.id}>
+              <td style={tdL}>{o.f.nome}</td><td style={td}>{fmtMoeda(o.meta)}</td><td style={td}>{fmtMoeda(o.rl)}</td>
+              <td style={td}>{fmtPct(o.pct)}</td><td style={td}>{fmtMoeda(o.proj)}{o.sazonal ? "" : " *"}</td>
+              <td style={{ ...td, color: cor(o.projPct), fontWeight: 700 }}>{fmtPct(o.projPct)}</td>
+              <td style={td}>{fmtMoeda(o.falta)}</td><td style={td}>{o.porDia == null ? "—" : fmtMoeda(o.porDia)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </Tabela>
+      <div style={{ color: "#8a948d", fontSize: 11, marginTop: 6 }}>* sem histórico do mesmo mês no ano passado para este tipo — projeção linear.</div>
+    </Secao>
+  );
+}
 
 /* ---------- componente ---------- */
 export default function MetasTab({ contexto, usuario, senha, gasUrl, chaveMesAtual }) {
@@ -264,6 +332,8 @@ export default function MetasTab({ contexto, usuario, senha, gasUrl, chaveMesAtu
         <Cartao rotulo="Meses que bateu a meta" valor={`${mesesBateu} de ${chaves.length}`} nota={melhor ? `Melhor: ${labelMes(melhor)} (${fmtPct(porMes[melhor].real / porMes[melhor].meta)})` : ""} />
         <Cartao rotulo="Pior mês" valor={pior ? labelMes(pior) : "—"} nota={pior ? fmtPct(porMes[pior].real / porMes[pior].meta) : ""} cor={VERMELHO} />
       </div>
+
+      <RitmoDoMes gasUrl={gasUrl} porFam={porFam} chaveMes={chaveMesAtual} />
 
       <Secao titulo="Meta × Realizado por mês" sub="Barras: meta e realizado. Linha: % atingido (eixo da direita).">
         <ResponsiveContainer width="100%" height={300}>

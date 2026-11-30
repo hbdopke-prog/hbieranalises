@@ -12,6 +12,7 @@ export function carregarDiario(gasUrl) {
   PROMESSA = fetch(`${gasUrl}?diario=1`).then(r => r.json()).then(j => {
     if (!j || !j.ok) throw new Error((j && j.erro) || "Não foi possível carregar os dados diários.");
     if (!Array.isArray(j.clientes) || !Array.isArray(j.linhas)) throw new Error("O Apps Script ainda está na versão antiga. Cole o Code.gs v4.1 e publique uma NOVA VERSÃO da implantação.");
+    j._carregadoEm = Date.now();
     CACHE = j;
     try { localStorage.setItem(CHAVE, JSON.stringify(j)); } catch (e) { /* cota cheia */ }
     return j;

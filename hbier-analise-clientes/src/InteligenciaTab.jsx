@@ -85,7 +85,7 @@ function preparar(d) {
   return { dias, vendDom, meses };
 }
 
-export default function InteligenciaTab({ gasUrl }) {
+export default function InteligenciaTab({ gasUrl, contexto }) {
   const [dados, setDados] = useState(() => diarioEmCache());
   const [erro, setErro] = useState("");
   const [vis, setVis] = useState("risco");
@@ -103,17 +103,18 @@ export default function InteligenciaTab({ gasUrl }) {
   if (!base) return <div style={{ ...painel, color: "#ddd" }}>Ainda não há dados do ERP.</div>;
   const ate = dados.ate || dados.linhas[dados.linhas.length - 1][0];
 
-  const VIS = [["risco", "⚠️ Clientes em risco"], ["abc", "📊 Curva ABC"], ["ticket", "🧾 Ticket e frequência"], ["vend", "👤 Por vendedor"]];
+  const VIS = [["risco", "⚠️ Clientes em risco"], ["abc", "📊 Curva ABC"], ["ticket", "🧾 Ticket e frequência"], ["vend", "👤 Por vendedor"], ["conf", "✅ Conferência ERP × BI"]];
   return (
     <div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
         {VIS.map(([id, nome]) => <button key={id} style={pill(vis === id)} onClick={() => setVis(id)}>{nome}</button>)}
-        <span style={{ color: CINZA, fontSize: 12, alignSelf: "center", marginLeft: 6 }}>Dados do ERP até {dataBR(ate)}</span>
+        <span style={{ color: CINZA, fontSize: 12, alignSelf: "center", marginLeft: 6 }}>Dados do ERP até {dataBR(ate)}{dados._carregadoEm ? ` · carregado às ${new Date(dados._carregadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : " · do cache do navegador (atualizando…)"}</span>
       </div>
       {vis === "risco" && <Risco dados={dados} base={base} ate={ate} />}
       {vis === "abc" && <Abc dados={dados} base={base} ate={ate} />}
       {vis === "ticket" && <Ticket dados={dados} base={base} ate={ate} />}
       {vis === "vend" && <PorVendedor dados={dados} base={base} ate={ate} />}
+      {vis === "conf" && <Conferencia base={base} ate={ate} contexto={contexto} />}
     </div>
   );
 }
@@ -363,6 +364,39 @@ function PorVendedor({ dados, base, ate }) {
         <tbody>
           {linhas.map(o => (
             <tr key={o.nome}><td style={tdL}>{o.nome}</td><td style={td}>{fmtMoeda(o.v90)}</td><td style={{ ...td, color: o.var == null ? "#ddd" : o.var >= 0 ? VERDE : VERMELHO }}>{fmtDelta(o.var)}</td><td style={td}>{fmtNum(o.ativos)}</td><td style={td}>{fmtNum(o.novos)}</td><td style={{ ...td, color: o.risco ? LARANJA : "#ddd" }}>{fmtNum(o.risco)}</td><td style={td}>{fmtMoeda(o.riscoV)}</td></tr>
+          ))}
+        </tbody>
+      </Tabela>
+    </Secao>
+  );
+}
+
+// ---------- 5) conferência ERP × BI ----------
+function Conferencia({ base, ate, contexto }) {
+  const mesFim = ate.slice(0, 7);
+  const linhas = useMemo(() => {
+    const bi = {};
+    if (contexto && contexto.dados) for (const cod of Object.keys(contexto.dados)) for (const r of contexto.dados[cod] || []) bi[r.chave] = (bi[r.chave] || 0) + r.faturamento;
+    return Array.from({ length: 12 }, (_, i) => mesAnterior(mesFim, 11 - i)).map(mk => {
+      const erp = base.meses[mk] ? base.meses[mk].valor : null, b = bi[mk] == null ? null : bi[mk];
+      const dif = erp != null && b != null ? b - erp : null;
+      const pct = dif != null && erp ? dif / erp : null;
+      return { mk, erp, bi: b, dif, pct, parcial: mk === mesFim };
+    });
+  }, [base, contexto, mesFim]);
+  const fora = linhas.filter(l => !l.parcial && l.pct != null && Math.abs(l.pct) > 0.005);
+  const cor = l => (l.pct == null ? "#ddd" : Math.abs(l.pct) > 0.005 ? VERMELHO : VERDE);
+  function exportar() { baixarExcel("HBier_Conferencia_ERP_BI", [{ nome: "Conferência", linhas: [["Mês", "ERP (R$)", "BI (R$)", "Diferença (R$)", "Diferença %"], ...linhas.map(l => [rotMes(l.mk), l.erp, l.bi, l.dif, l.pct])] }]); }
+  return (
+    <Secao titulo="Conferência ERP × BI" sub="Compara o faturamento mensal que o app mostra nas outras abas (BI) com o somado direto das saídas do ERP. Diferença acima de 0,5% em mês fechado acende o alerta: pode ser falha do robô de sincronização, cancelamento/devolução ou critério diferente." direita={<button style={btn} onClick={exportar}>📊 Exportar Excel</button>}>
+      <div style={{ border: `1px solid ${fora.length ? VERMELHO : VERDE}`, borderRadius: 8, padding: "10px 12px", marginBottom: 12, color: fora.length ? "#ffb4a8" : "#9be3b0", fontSize: 13 }}>
+        {fora.length ? `⚠️ ${fora.length} mês(es) fechado(s) com diferença acima de 0,5%: ${fora.map(l => rotMes(l.mk)).join(", ")}.` : "✅ Todos os meses fechados batem dentro de 0,5%."}
+      </div>
+      <Tabela altura={520}>
+        <thead><tr><th style={thL}>Mês</th><th style={th}>ERP</th><th style={th}>BI</th><th style={th}>Diferença</th><th style={th}>%</th></tr></thead>
+        <tbody>
+          {[...linhas].reverse().map(l => (
+            <tr key={l.mk}><td style={tdL}>{rotMes(l.mk)}{l.parcial ? " (parcial)" : ""}</td><td style={td}>{fmtMoeda(l.erp)}</td><td style={td}>{fmtMoeda(l.bi)}</td><td style={{ ...td, color: l.parcial ? "#ddd" : cor(l) }}>{fmtMoeda(l.dif)}</td><td style={{ ...td, color: l.parcial ? "#ddd" : cor(l), fontWeight: 700 }}>{l.pct == null ? "—" : fmtDelta(l.pct)}</td></tr>
           ))}
         </tbody>
       </Tabela>
