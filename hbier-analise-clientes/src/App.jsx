@@ -20,9 +20,10 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.81";
+const APP_VERSION = "v10.82";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
+const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
 const DiarioTab = lazy(() => import("./DiarioTab.jsx"));
 const MetasTab = lazy(() => import("./MetasTab.jsx")); // aba Metas só é baixada quando o henrique abre
 
@@ -7253,6 +7254,9 @@ function ProdutosTab() {
         }} />
         <BotaoImprimir label="Imprimir Produtos (comparação + projeção)" />
       </div>
+      <Suspense fallback={null}>
+        <MixEmbalagem produtosDados={produtosDados} produtosNomes={todosProdutosNomes} produtosPeriodos={produtosPeriodos} chaveMesAtual={chaveMesAtualReal()} />
+      </Suspense>
       <div style={{ background: "#15201A", border: "1px solid #333", borderRadius: 8, padding: 12, marginBottom: 20 }}>
         <div style={{ color: "#888", fontSize: 12, marginBottom: 8, display: "flex", alignItems: "center", gap: 4 }}>
           <Package size={13} /> Embalagem ({produtosNomes.length} de {todosProdutosNomes.length} produtos):
