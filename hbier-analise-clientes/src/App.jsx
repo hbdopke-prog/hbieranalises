@@ -20,7 +20,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.70";
+const APP_VERSION = "v10.71";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const MetasTab = lazy(() => import("./MetasTab.jsx")); // aba Metas só é baixada quando o henrique abre
 
@@ -7587,6 +7587,144 @@ function ProdutosTab() {
   );
 }
 
+// v10.71: nome curto do grupo ("1.2 MINI MERCADOS HBIER" -> "Mini mercados") e seções por faixa
+const FAIXAS_SECAO = { "1": "Varejo", "2": "PDVs", "3": "HBier Go", "4": "Delivery · Pub · Box", "5": "Consumidor", "6": "Eventos", "7": "Prospecção" };
+function nomeCurtoGrupo(g) {
+  let t = String(g || "").replace(/^\s*\d+(\.\d+)?\s*[.\-]?\s*/, "").replace(/\s+(HBIER|HBIE|HBI|HB)\s*$/i, "").replace(/\s+-\s+/g, " · ").trim();
+  if (!t) t = String(g || "");
+  t = t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+  return t.replace(/\bhbier\b/gi, "HBier").replace(/\bgo\b/gi, "Go").replace(/\bpdvs\b/gi, "PDVs").replace(/\bpdv\b/gi, "PDV").replace(/\b(scs|poa|rp)\b/gi, m => m.toUpperCase()).replace(/proprios/gi, "próprios").replace(/prospecçao/gi, "prospecção").replace(/conveniencia/gi, "conveniência");
+}
+function secoesDeGrupos(grupos) {
+  const mapa = {};
+  [...grupos].sort((a, b) => String(a).localeCompare(String(b), "pt-BR", { numeric: true })).forEach(g => {
+    const m = String(g).match(/^\s*(\d+)/); const k = m ? m[1] : "?";
+    (mapa[k] = mapa[k] || []).push(g);
+  });
+  return Object.keys(mapa).sort((a, b) => (a === "?") - (b === "?") || Number(a) - Number(b)).map(k => ({ titulo: FAIXAS_SECAO[k] || (k === "?" ? "Outros" : `Faixa ${k}`), grupos: mapa[k] }));
+}
+function SeletorPilulas({ titulo, cor = "#3FAE5F", aberto, onAlternar, selecionados, onLimpar, secoes, rotuloDe, onAlternarItem, onApagar }) {
+  const pilula = (ativo) => ({
+    display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer", userSelect: "none",
+    fontSize: 11.5, lineHeight: 1.2, padding: "4px 10px", borderRadius: 14, whiteSpace: "nowrap",
+    border: `1px solid ${ativo ? cor : "#2E3A32"}`, background: ativo ? cor + "26" : "transparent", color: ativo ? "#fff" : "#bbb",
+  });
+  const total = secoes.reduce((n, s) => n + s.itens.length, 0);
+  return (
+    <div style={{ border: "1px solid #26302A", borderRadius: 8, background: "#111A14" }}>
+      <div onClick={onAlternar} style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", cursor: "pointer", flexWrap: "wrap" }}>
+        <span style={{ color: "#aaa", fontSize: 12, fontWeight: 600 }}>{aberto ? "▾" : "▸"} {titulo}</span>
+        {!selecionados.length && <span style={{ color: "#666", fontSize: 11.5 }}>{total} disponíveis · toque para escolher</span>}
+        {selecionados.map(id => (
+          <span key={id} style={pilula(true)} onClick={e => { e.stopPropagation(); onAlternarItem(id); }} title="remover">{rotuloDe(id)} <span style={{ color: "#999" }}>×</span></span>
+        ))}
+        {selecionados.length > 0 && <span onClick={e => { e.stopPropagation(); onLimpar(); }} style={{ color: "#888", fontSize: 11, textDecoration: "underline", cursor: "pointer" }}>limpar</span>}
+      </div>
+      {aberto && (
+        <div style={{ borderTop: "1px solid #26302A", padding: "8px 10px", display: "flex", flexDirection: "column", gap: 7 }}>
+          {secoes.map((sec, i) => (
+            <div key={i} style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
+              {sec.titulo && <span style={{ color: "#6FA97A", fontSize: 10.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.6, minWidth: 118, flexShrink: 0 }}>{sec.titulo}</span>}
+              <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                {sec.itens.map(it => {
+                  const ativo = selecionados.includes(it.id);
+                  return (
+                    <span key={it.id} title={it.titulo} style={pilula(ativo)} onClick={() => onAlternarItem(it.id)}>
+                      {it.rotulo} <span style={{ color: ativo ? "#ddd" : "#666", fontSize: 10.5 }}>{it.qtd}</span>
+                      {onApagar && ativo && <span title="desfazer este grupo" onClick={e => { e.stopPropagation(); onApagar(it.id); }} style={{ color: "#e57373", marginLeft: 2 }}>🗑</span>}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// v10.71: pedido por pedido (vem do ERP sob demanda: Code.gs v3.9, doGet?pedidos=códigos&ini=AAAA-MM&fim=AAAA-MM)
+const LIMITE_CLIENTES_PEDIDOS = 300;
+function PedidosPanel({ codigos, ini, fim, vendaSo, rotulo }) {
+  const [estado, setEstado] = useState({ chave: "", carregando: false, erro: "", pedidos: [] });
+  const [aberto, setAberto] = useState({});
+  const [mostrar, setMostrar] = useState(30);
+  const ordenados = useMemo(() => [...codigos].sort(), [codigos]);
+  const chave = `${ordenados.join(",")}|${ini}|${fim}`;
+  const muitos = ordenados.length > LIMITE_CLIENTES_PEDIDOS;
+  useEffect(() => {
+    if (!ordenados.length || muitos || !ini || !fim || !GAS_URL) return;
+    let vivo = true;
+    setEstado(e => ({ ...e, chave, carregando: true, erro: "" }));
+    setAberto({}); setMostrar(30);
+    fetch(`${GAS_URL}?pedidos=${encodeURIComponent(ordenados.join(","))}&ini=${ini}&fim=${fim}`)
+      .then(r => r.json())
+      .then(j => { if (!vivo) return; if (!j.ok) throw new Error(j.erro || "falha"); setEstado({ chave, carregando: false, erro: "", pedidos: j.pedidos || [] }); })
+      .catch(err => { if (vivo) setEstado({ chave, carregando: false, erro: String(err.message || err), pedidos: [] }); });
+    return () => { vivo = false; };
+  }, [chave]);
+  const lista = useMemo(() => (estado.pedidos || []).filter(p => !vendaSo || String(p.op).toUpperCase() === "VENDA"), [estado.pedidos, vendaSo]);
+  const tot = lista.reduce((a, p) => { a.l += p.litros; a.v += p.valor; return a; }, { l: 0, v: 0 });
+  const th = { padding: "6px 8px", textAlign: "left", color: "#aaa", fontWeight: 600, borderBottom: "1px solid #333", whiteSpace: "nowrap", fontSize: 12 };
+  const td = { padding: "5px 8px", borderBottom: "1px solid #222", whiteSpace: "nowrap", color: "#ddd", fontSize: 12 };
+  const fmtData = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : "-";
+  return (
+    <div style={{ marginBottom: 18 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "6px 0" }}>
+        <h4 style={{ color: "#fff", fontSize: 14, margin: 0 }}>Pedidos{lista.length ? ` · ${lista.length}` : ""}</h4>
+        {lista.length > 0 && <span style={{ color: "#aaa", fontSize: 12 }}>{fmtLitros(tot.l)} · {fmtMoeda(tot.v)}</span>}
+      </div>
+      {muitos ? (
+        <div style={{ color: "#777", fontSize: 12 }}>Selecione até {LIMITE_CLIENTES_PEDIDOS} clientes para ver pedido por pedido ({ordenados.length} selecionados).</div>
+      ) : estado.carregando ? (
+        <div style={{ color: "#C99700", fontSize: 12 }}>Buscando os pedidos no ERP…</div>
+      ) : estado.erro ? (
+        <div style={{ color: "#e0a040", fontSize: 12 }}>Não consegui buscar os pedidos ({estado.erro}). Confirme que o Code.gs está na versão v3.9.</div>
+      ) : !lista.length ? (
+        <div style={{ color: "#777", fontSize: 12 }}>Nenhum pedido no período (os pedidos vêm do ERP, últimos dados desde 01/2023).</div>
+      ) : (
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr>
+              <th style={th}>Data</th><th style={th}>Pedido</th><th style={th}>NF</th>{ordenados.length > 1 && <th style={th}>Cliente</th>}<th style={th}>Operação</th><th style={th}>Itens</th>
+              <th style={{ ...th, textAlign: "right" }}>Litros</th><th style={{ ...th, textAlign: "right" }}>Valor cobrado</th>
+            </tr></thead>
+            <tbody>
+              {lista.slice(0, mostrar).map(p => {
+                const k = p.pedido + "|" + p.data; const ab = !!aberto[k];
+                return (
+                  <React.Fragment key={k}>
+                    <tr onClick={() => setAberto(a => ({ ...a, [k]: !a[k] }))} style={{ cursor: "pointer" }}>
+                      <td style={td}>{fmtData(p.data)}</td>
+                      <td style={td}>{ab ? "▾" : "▸"} {p.pedido || "-"}</td>
+                      <td style={td}>{p.nf || "-"}</td>
+                      {ordenados.length > 1 && <td style={{ ...td, maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis" }}>{rotulo(String(p.cod))}</td>}
+                      <td style={{ ...td, color: String(p.op).toUpperCase() === "VENDA" ? "#ddd" : "#C99700" }}>{p.op}</td>
+                      <td style={{ ...td, color: "#999", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis" }}>{p.itens.map(i => i[0]).join(", ")}</td>
+                      <td style={{ ...td, textAlign: "right" }}>{fmtLitros(p.litros)}</td>
+                      <td style={{ ...td, textAlign: "right" }}>{fmtMoeda(p.valor)}</td>
+                    </tr>
+                    {ab && p.itens.map((i, n) => (
+                      <tr key={k + n} style={{ background: "#121B15" }}>
+                        <td style={td}></td><td style={{ ...td, color: "#bbb" }} colSpan={ordenados.length > 1 ? 4 : 3}>{i[0]}</td>
+                        <td style={{ ...td, color: "#999" }}>{Number(i[1]).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} {i[2]}{i[1] ? ` · ${(i[4] / i[1]).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}/un` : ""}</td>
+                        <td style={{ ...td, textAlign: "right", color: "#bbb" }}>{fmtLitros(i[3])}</td>
+                        <td style={{ ...td, textAlign: "right", color: "#bbb" }}>{fmtMoeda(i[4])}</td>
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+          {lista.length > mostrar && <button style={chipBtnStyle} onClick={() => setMostrar(m => m + 50)}>mostrar mais ({lista.length - mostrar})</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ───────────────────────── Aba "Cliente Analítico" (cliente × produto, a partir da aba `analitico`) ─────────────────────────
 const TIPOS_ORDEM = ["Chope", "PET", "Garrafa", "Lata", "Growler", "Outros"];
 const COR_TIPO = { Chope: "#F59E0B", PET: "#3FAE5F", Garrafa: "#3B82F6", Lata: "#A855F7", Growler: "#06B6D4", Outros: "#9CA3AF" };
@@ -7614,6 +7752,8 @@ function ClienteAnaliticoTab() {
   const [codsSel, setCodsSel] = useState([]);
   const [gruposSel, setGruposSel] = useState([]);
   const [unioesSel, setUnioesSel] = useState([]);
+  const [abreGrupos, setAbreGrupos] = useState(false); // v10.71: seletores recolhíveis
+  const [abreUnioes, setAbreUnioes] = useState(false);
   const [modo, setModo] = useState("juntos"); // 'juntos' | 'separados'
   const [vendaSo, setVendaSo] = useState(false);
   const [tipoFiltro, setTipoFiltro] = useState("todos");
@@ -7778,24 +7918,34 @@ function ClienteAnaliticoTab() {
           </div>
         </div>
 
-        <div className="no-print" style={{ marginBottom: 10 }}>
-          <div style={{ color: "#aaa", fontSize: 12, marginBottom: 4 }}>Grupos de cliente (marque um ou vários)</div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {grupos.map(g => <label key={g} style={chip(gruposSel.includes(g))}><input type="checkbox" style={{ marginRight: 4 }} checked={gruposSel.includes(g)} onChange={() => setGruposSel(l => l.includes(g) ? l.filter(x => x !== g) : [...l, g])} />{g} ({(clientesPorGrupo[g] || []).length})</label>)}
-          </div>
+        {/* v10.71: grupos de cliente e grupos firmados em painéis recolhíveis, agrupados por faixa, com pílulas compactas */}
+        <div className="no-print" style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
+          <SeletorPilulas
+            titulo="Grupos de cliente"
+            aberto={abreGrupos} onAlternar={() => setAbreGrupos(v => !v)}
+            selecionados={gruposSel}
+            onLimpar={() => setGruposSel([])}
+            secoes={secoesDeGrupos(grupos).map(sec => ({
+              titulo: sec.titulo,
+              itens: sec.grupos.map(g => ({ id: g, rotulo: nomeCurtoGrupo(g), qtd: (clientesPorGrupo[g] || []).length, titulo: g })),
+            }))}
+            rotuloDe={id => nomeCurtoGrupo(id)}
+            onAlternarItem={g => setGruposSel(l => l.includes(g) ? l.filter(x => x !== g) : [...l, g])}
+          />
+          {unioes.length > 0 && (
+            <SeletorPilulas
+              titulo="Grupos firmados"
+              cor="#C99700"
+              aberto={abreUnioes} onAlternar={() => setAbreUnioes(v => !v)}
+              selecionados={unioesSel}
+              onLimpar={() => setUnioesSel([])}
+              secoes={[{ titulo: "", itens: [...unioes].sort((a, b) => a.nome.localeCompare(b.nome)).map(u => ({ id: u.id, rotulo: u.nome, qtd: u.codigos.length, titulo: `${u.nome} (${u.codigos.length} clientes)` })) }]}
+              rotuloDe={id => (unioes.find(u => u.id === id) || {}).nome || id}
+              onAlternarItem={id => setUnioesSel(l => l.includes(id) ? l.filter(x => x !== id) : [...l, id])}
+              onApagar={id => { const u = unioes.find(x => x.id === id); if (!u || !window.confirm(`Desfazer o grupo “${u.nome}”?`)) return; setUnioesSel(l => l.filter(x => x !== id)); gravarUnioes(unioes.filter(x => x.id !== id), `Grupo “${u.nome}” desfeito.`); }}
+            />
+          )}
         </div>
-
-        {unioes.length > 0 && (
-          <div className="no-print" style={{ marginBottom: 10 }}>
-            <div style={{ color: "#aaa", fontSize: 12, marginBottom: 4 }}>Grupos firmados (clientes unidos)</div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {unioes.map(u => <span key={u.id} style={{ ...chip(unioesSel.includes(u.id), "#C99700"), display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <label style={{ cursor: "pointer" }}><input type="checkbox" style={{ marginRight: 4 }} checked={unioesSel.includes(u.id)} onChange={() => setUnioesSel(l => l.includes(u.id) ? l.filter(x => x !== u.id) : [...l, u.id])} />{u.nome} ({u.codigos.length})</label>
-                <span title="apagar este grupo firmado" style={{ color: "#e57373", cursor: "pointer" }} onClick={() => { setUnioesSel(l => l.filter(x => x !== u.id)); gravarUnioes(unioes.filter(x => x.id !== u.id), `Grupo “${u.nome}” desfeito.`); }}>×</span>
-              </span>)}
-            </div>
-          </div>
-        )}
 
         {codsSel.length > 0 && (
           <div className="no-print" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
@@ -7865,6 +8015,8 @@ function ClienteAnaliticoTab() {
             </table>
           </div>
           <div style={{ fontSize: 11, color: "#777", marginBottom: 18 }}>Preço unit. = valor cobrado ÷ quantidade vendida (R$ por unidade; no chope, por litro). Bonificações e comodatos entram com valor cobrado zero (use “só vendas” para ver o preço praticado).</div>
+
+          <PedidosPanel codigos={[...codigosSel]} ini={ini} fim={fim} vendaSo={vendaSo} rotulo={rotulo} />
 
           <h4 style={{ color: "#fff", fontSize: 14, margin: "6px 0" }}>Comparativo · anos, preços e volumes</h4>
           <div className="no-print" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>

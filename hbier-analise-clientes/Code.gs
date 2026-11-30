@@ -1,7 +1,10 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v3.8
+ * Versão: v3.9
+ *
+ * v3.9 - Pedido por pedido: doGet?pedidos=cód1,cód2&ini=AAAA-MM&fim=AAAA-MM devolve os pedidos (com itens)
+ *        desses clientes, lidos da aba ERP_faturamento (usado na aba Cliente Analítico).
  *
  * v3.8 - Mais rápido: a busca do cadastro de clientes pula as abas ERP_ e lê só o topo das outras abas.
  *
@@ -109,6 +112,7 @@ const SHEET_UNIOES = "uniao_clientes"; // uniões de clientes (ex.: todas as loj
 function doGet(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (e && e.parameter && e.parameter.pedidos) return jsonResponse(lerPedidosERP(ss, e.parameter.pedidos, e.parameter.ini, e.parameter.fim));
     const cadastro = lerCadastroClientes(ss); // mapa: codigo -> { nomeFantasia, grupo, dataCriacao }
     const erp = lerERP(ss, cadastro); // null se as abas ERP_ não existirem
     let combinado, produtosPorTipo = [], estoque = [];
@@ -187,6 +191,38 @@ function doGet(e) {
   } catch (err) {
     return jsonResponse({ ok: false, erro: String(err.message || err) });
   }
+}
+
+// v3.9: pedidos (com itens) dos clientes pedidos, no período ini..fim (AAAA-MM), só saídas
+function lerPedidosERP(ss, codigosTxt, ini, fim) {
+  const sh = ss.getSheetByName("ERP_faturamento");
+  if (!sh || sh.getLastRow() < 2) return { ok: true, pedidos: [] };
+  const alvo = {};
+  String(codigosTxt || "").split(",").forEach(function (c) { c = c.trim(); if (c) alvo[c] = true; });
+  const v = sh.getDataRange().getValues();
+  const I = {};
+  v[0].forEach(function (h, c) { I[String(h).trim().toLowerCase()] = c; });
+  const g = function (r, k) { return I[k] === undefined ? "" : r[I[k]]; };
+  const mapa = {}, ordem = [];
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i];
+    const cod = String(g(r, "id_cliente")).trim();
+    if (!alvo[cod]) continue;
+    if (String(g(r, "tipo_mov")).trim().toUpperCase() === "N") continue;
+    const data = dataParaISO(g(r, "data"));
+    const am = data.slice(0, 7);
+    if ((ini && am < ini) || (fim && am > fim)) continue;
+    const ped = String(g(r, "id_pedido") || g(r, "id_faturamento")).trim();
+    const k = cod + "|" + ped + "|" + data;
+    let p = mapa[k];
+    if (!p) { p = mapa[k] = { cod: cod, data: data, pedido: ped, nf: String(g(r, "nota") || "").trim().replace(/^0$/, ""), op: String(g(r, "tipo_venda") || "").trim(), itens: [], litros: 0, valor: 0 }; ordem.push(k); }
+    const litros = numeroBR(g(r, "litros")) || 0, valor = numeroBR(g(r, "valor_cobrado_item")) || 0;
+    p.itens.push([String(g(r, "produto") || "").trim(), numeroBR(g(r, "qtde")) || 0, String(g(r, "unidade") || "").trim(), Math.round(litros * 1000) / 1000, Math.round(valor * 100) / 100]);
+    p.litros += litros; p.valor += valor;
+  }
+  const pedidos = ordem.map(function (k) { const p = mapa[k]; p.litros = Math.round(p.litros * 1000) / 1000; p.valor = Math.round(p.valor * 100) / 100; return p; });
+  pedidos.sort(function (a, b) { return a.data < b.data ? 1 : a.data > b.data ? -1 : (Number(b.pedido) || 0) - (Number(a.pedido) || 0); });
+  return { ok: true, pedidos: pedidos };
 }
 
 // ───────── v3.6: dados automáticos do ERP (abas ERP_faturamento / ERP_estoque / ERP_atualizacao) ─────────
