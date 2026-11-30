@@ -122,16 +122,24 @@ export default function DiarioTab({ gasUrl }) {
 
   useEffect(() => {
     let vivo = true;
-    if (CACHE) { const f = CACHE.ate || (CACHE.linhas.length ? CACHE.linhas[CACHE.linhas.length - 1][0] : ""); setFim(f); setIni(f ? addDias(f, -83) : ""); return; }
+    const aplicar = (j, manterFiltros) => {
+      CACHE = j; setDados(j);
+      if (manterFiltros) return;
+      const f = j.ate || (j.linhas.length ? j.linhas[j.linhas.length - 1][0] : "");
+      setFim(f); setIni(f ? addDias(f, -83) : "");
+    };
+    let temLocal = !!CACHE;
+    if (CACHE) aplicar(CACHE, false);
+    else {
+      try { const t = localStorage.getItem("hbier-diario-v1"); if (t) { const j = JSON.parse(t); if (j && Array.isArray(j.linhas)) { aplicar(j, false); temLocal = true; } } } catch (e) { /* sem cache local */ }
+    }
     fetch(`${gasUrl}?diario=1`).then(r => r.json()).then(j => {
       if (!vivo) return;
-      if (!j || !j.ok) { setErro((j && j.erro) || "Não foi possível carregar os dados diários."); return; }
+      if (!j || !j.ok) { if (!temLocal) setErro((j && j.erro) || "Não foi possível carregar os dados diários."); return; }
       if (!Array.isArray(j.clientes) || !Array.isArray(j.linhas)) { setErro("O Apps Script ainda está na versão antiga. Cole o Code.gs v4.1 no Apps Script e publique uma NOVA VERSÃO da implantação (Implantar → Gerenciar implantações → Editar → Nova versão)."); return; }
-      CACHE = j; setDados(j);
-      const fimISO = j.ate || (j.linhas.length ? j.linhas[j.linhas.length - 1][0] : "");
-      setFim(fimISO);
-      setIni(fimISO ? addDias(fimISO, -83) : "");
-    }).catch(() => vivo && setErro("Falha ao buscar os dados diários. Confirme se o Code.gs v4.1 foi publicado no Apps Script (nova versão da implantação)."));
+      aplicar(j, temLocal);
+      try { localStorage.setItem("hbier-diario-v1", JSON.stringify(j)); } catch (e) { /* cota cheia: segue sem cache local */ }
+    }).catch(() => vivo && !temLocal && setErro("Falha ao buscar os dados diários. Tente recarregar o app."));
     return () => { vivo = false; };
   }, [gasUrl]);
 

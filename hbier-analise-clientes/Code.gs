@@ -237,6 +237,29 @@ function realizadoERP_(ss) {
 //     linhas:[[AAAA-MM-DD, idxCliente, idxProduto, idxVendedor, qtde, litros, valorCobrado, nPedidos]], atualizadoEm }
 // nPedidos = pedidos distintos do cliente no dia (gravado só na 1ª linha do cliente naquele dia, para somar certo).
 function lerDiarioERP(ss) {
+  // cache de 10 min em pedaços (o robô atualiza a cada 30 min); a 1ª leitura é lenta, as seguintes são rápidas
+  const cache = CacheService.getScriptCache();
+  try {
+    const n = Number(cache.get("diario_n") || 0);
+    if (n > 0) {
+      const chaves = []; for (let i = 0; i < n; i++) chaves.push("diario_" + i);
+      const got = cache.getAll(chaves); let txtCache = "";
+      for (let i = 0; i < n; i++) { if (got["diario_" + i] === undefined) { txtCache = ""; break; } txtCache += got["diario_" + i]; }
+      if (txtCache) return JSON.parse(txtCache);
+    }
+  } catch (eC) {}
+  const res = lerDiarioERP_(ss);
+  try {
+    const js = JSON.stringify(res), put = {}; let n2 = 0;
+    for (let p = 0; p < js.length; p += 30000) { put["diario_" + n2] = js.substring(p, p + 30000); n2++; }
+    put["diario_n"] = String(n2);
+    cache.putAll(put, 600);
+  } catch (eP) {}
+  return res;
+}
+function lerDiarioERP_(ss) {
+  const memoIso = {};
+  const isoDe = function (x) { if (x instanceof Date) { const t = x.getTime(); return memoIso[t] || (memoIso[t] = dataParaISO(x)); } return dataParaISO(x); };
   const sh = ss.getSheetByName("ERP_faturamento");
   if (!sh || sh.getLastRow() < 2) return { ok: true, clientes: [], produtos: [], vendedores: [], linhas: [] };
   const cadastro = lerCadastroClientes(ss);
@@ -251,7 +274,7 @@ function lerDiarioERP(ss) {
   for (let i = 1; i < v.length; i++) {
     const r = v[i];
     if (txt(r, "tipo_mov").toUpperCase() === "N") continue;
-    const iso = dataParaISO(r[I["data"]]);
+    const iso = isoDe(r[I["data"]]);
     if (!iso) continue;
     if (iso > maxIso) maxIso = iso;
     const cod = txt(r, "id_cliente") || txt(r, "cliente");
