@@ -20,7 +20,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.74";
+const APP_VERSION = "v10.75";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MetasTab = lazy(() => import("./MetasTab.jsx")); // aba Metas só é baixada quando o henrique abre
@@ -6902,6 +6902,7 @@ function ProdutosTab() {
   // buscador - ao adicionar um produto buscado ele vira um "chip" removível à parte, sem
   // entrar na lista fixa. "Marcar/desmarcar todos" mexe só nos fixos, nunca nos buscados.
   const [produtosGrafico, setProdutosGrafico] = useState([]);
+  const [unidadeGrafico, setUnidadeGrafico] = useState("litros"); // 'litros' | 'unidades' (PET: litros ÷ tamanho da garrafa)
   const [buscaGrafico, setBuscaGrafico] = useState("");
   // período (de/até) no mesmo formato "MonthPicker" usado no resto do app - segue a seleção
   // completa (ano E mês de cada ponta): só entram no gráfico os anos dentro do intervalo
@@ -6974,7 +6975,8 @@ function ProdutosTab() {
       const linha = { mes: nomeMes, mesIdx: idx + 1 };
       linhas.forEach(l => {
         const row = (produtosDados[l.produto] || []).find(r => r.ano === l.ano && r.mes === idx + 1);
-        linha[l.key] = row ? row.litros : null;
+        const porUn = unidadeGrafico === "unidades" ? litrosPorUnidade(l.produto) : 1;
+        linha[l.key] = row && porUn ? row.litros / porUn : null; // sem tamanho reconhecido (chope) não tem unidade
       });
       return linha;
     });
@@ -6982,7 +6984,7 @@ function ProdutosTab() {
       ? dadosCompletos.filter(d => d.mesIdx >= mesIniGrafico && d.mesIdx <= mesFimGrafico)
       : dadosCompletos.filter(d => d.mesIdx >= mesIniGrafico || d.mesIdx <= mesFimGrafico);
     return { linhas, dados };
-  }, [produtosGrafico, produtosDados, mesIniGrafico, mesFimGrafico, anoIniGrafico, anoFimGrafico]);
+  }, [produtosGrafico, produtosDados, mesIniGrafico, mesFimGrafico, anoIniGrafico, anoFimGrafico, unidadeGrafico]);
 
   // --- heatmap mês a mês por produto ---
   const [metricaHeatmap, setMetricaHeatmap] = useState("faturamento"); // 'faturamento' | 'litros'
@@ -7466,7 +7468,7 @@ function ProdutosTab() {
         )}
       </Section>
 
-      <Section title="Comparação entre Produtos · Mês a Mês (Litros, por ano)" icon={<TrendingUp size={18} color="#025F1D" />}>
+      <Section title={`Comparação entre Produtos · Mês a Mês (${unidadeGrafico === "unidades" ? "Unidades" : "Litros"}, por ano)`} icon={<TrendingUp size={18} color="#025F1D" />}>
         <div className="no-print" style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
           <BotaoExcel nomeAba="Grafico Produtos" gerar={() => {
             if (!seriesProdutosGrafico.linhas.length) return [{ nome: "Gráfico", linhas: [["Selecione produtos no app antes de exportar."]] }];
@@ -7477,8 +7479,12 @@ function ProdutosTab() {
         </div>
         <div style={{ color: "#888", fontSize: 12, marginBottom: 10 }}>
           Marque os produtos que quer comparar. Cada combinação produto + ano vira uma linha (ex: "Helles 1L" com dados em 2025 e
-          2026 gera "Helles 1L 2025" e "Helles 1L 2026"). Envasados em verde clarinho, chopes em amarelo clarinho. Valores sempre
-          em litros.
+          2026 gera "Helles 1L 2025" e "Helles 1L 2026"). Envasados em verde clarinho, chopes em amarelo clarinho.
+        </div>
+        <div className="no-print" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
+          <button onClick={() => setUnidadeGrafico("litros")} style={modoBtnStyle(unidadeGrafico === "litros", "#4a90d9")}><Droplets size={13} /> Litros</button>
+          <button onClick={() => setUnidadeGrafico("unidades")} style={modoBtnStyle(unidadeGrafico === "unidades", "#4a90d9")}><Boxes size={13} /> Unidades</button>
+          {unidadeGrafico === "unidades" && <span style={{ color: "#666", fontSize: 11 }}>PET 2L, 1L e 500ml = 1 unidade cada. Chope, garrafa e lata não têm unidade definida e não aparecem.</span>}
         </div>
 
         <div className="no-print" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 16, background: "#15201A", border: "1px solid #333", borderRadius: 8, padding: 12 }}>
@@ -7569,8 +7575,8 @@ function ProdutosTab() {
               <LineChart data={seriesProdutosGrafico.dados}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#333" />
                 <XAxis dataKey="mes" tick={{ fill: "#fff", fontSize: 13 }} />
-                <YAxis tick={{ fill: "#ccc", fontSize: 13 }} tickFormatter={v => rotuloCompactoGeral(v, "L")} />
-                <Tooltip formatter={(v, name) => [v == null ? "-" : rotuloCompactoGeral(v, "L"), name]} contentStyle={{ background: "#15201A", border: "1px solid #333" }} />
+                <YAxis tick={{ fill: "#ccc", fontSize: 13 }} tickFormatter={v => rotuloCompactoGeral(v, unidadeGrafico === "unidades" ? "un" : "L")} />
+                <Tooltip formatter={(v, name) => [v == null ? "-" : rotuloCompactoGeral(v, unidadeGrafico === "unidades" ? "un" : "L"), name]} contentStyle={{ background: "#15201A", border: "1px solid #333" }} />
                 <Legend content={<LegendaBranca />} />
                 {seriesProdutosGrafico.linhas.map(l => (
                   <Line key={l.key} type="monotone" dataKey={l.key} name={`${l.produto} ${l.ano}`} stroke={l.cor} strokeWidth={2} dot={{ r: 2 }} connectNulls />
