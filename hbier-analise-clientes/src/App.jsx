@@ -20,7 +20,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.73";
+const APP_VERSION = "v10.74";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MetasTab = lazy(() => import("./MetasTab.jsx")); // aba Metas só é baixada quando o henrique abre
@@ -2133,6 +2133,9 @@ function rotuloCompactoGeral(v, unidade) {
   }
   if (unidade === "pal") {
     return `${v.toFixed(1)} pal`;
+  }
+  if (unidade === "un") {
+    return Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k un` : `${Math.round(v)} un`;
   }
   return Math.abs(v) >= 1000 ? `R$${(v / 1000).toFixed(1)}k` : fmtMoeda(v);
 }
@@ -6983,7 +6986,7 @@ function ProdutosTab() {
 
   // --- heatmap mês a mês por produto ---
   const [metricaHeatmap, setMetricaHeatmap] = useState("faturamento"); // 'faturamento' | 'litros'
-  const [unidadeExibicao, setUnidadeExibicao] = useState("litros"); // 'litros' | 'pallets' (só aplica quando metricaHeatmap === 'litros')
+  const [unidadeExibicao, setUnidadeExibicao] = useState("litros"); // 'litros' | 'pallets' | 'unidades' (só aplica quando metricaHeatmap === 'litros')
   const [modoDataHeatmap, setModoDataHeatmap] = useState("mes"); // 'mes' | 'periodo'
   const [expandidoHeatmap, setExpandidoHeatmap] = useState(false);
   const LIMITE_HEATMAP = 20;
@@ -7037,16 +7040,24 @@ function ProdutosTab() {
   // próprio "litros por pallet" de acordo com o tamanho da embalagem no nome). Produto sem
   // tamanho reconhecido (garrafa/lata/chope) mantém o valor em litros mesmo.
   const emModoPallets = unidadeExibicao === "pallets" && metricaHeatmap === "litros";
+  // modo unidades: litros ÷ tamanho da embalagem (PET 2L, 1L e 500ml = 1 unidade cada). Produto sem
+  // tamanho reconhecido (chope, garrafa, lata) não tem unidade definida e sai desta visão.
+  const emModoUnidades = unidadeExibicao === "unidades" && metricaHeatmap === "litros";
 
   // TODAS as linhas (já convertidas se for pallets) - base da projeção e da exportação pro Excel
   const linhasHeatmapConvertidas = useMemo(() => {
+    if (emModoUnidades) {
+      return linhasHeatmap
+        .filter(linha => litrosPorUnidade(linha.categoria))
+        .map(linha => { const lu = litrosPorUnidade(linha.categoria); return { ...linha, valores: linha.valores.map(v => ({ ...v, valor: v.valor / lu })) }; });
+    }
     if (!emModoPallets) return linhasHeatmap;
     return linhasHeatmap.map(linha => {
       const porPallet = litrosPorPallet(linha.categoria);
       if (!porPallet) return linha;
       return { ...linha, valores: linha.valores.map(v => ({ ...v, valor: v.valor / porPallet })) };
     });
-  }, [linhasHeatmap, emModoPallets]);
+  }, [linhasHeatmap, emModoPallets, emModoUnidades]);
 
   // o que aparece na tela: as 20 primeiras, até clicar em "Ver todos"
   const linhasHeatmapExibidas = useMemo(
@@ -7055,6 +7066,17 @@ function ProdutosTab() {
   );
 
   const dadosCompletosExibidos = useMemo(() => {
+    if (emModoUnidades) {
+      const mapaU = {};
+      Object.keys(dadosCompletosHeatmap).forEach(nome => {
+        const lu = litrosPorUnidade(nome);
+        if (!lu) return;
+        const porChave = {};
+        Object.keys(dadosCompletosHeatmap[nome]).forEach(chave => { porChave[chave] = dadosCompletosHeatmap[nome][chave] / lu; });
+        mapaU[nome] = porChave;
+      });
+      return mapaU;
+    }
     if (!emModoPallets) return dadosCompletosHeatmap;
     const mapa = {};
     Object.keys(dadosCompletosHeatmap).forEach(nome => {
@@ -7065,9 +7087,9 @@ function ProdutosTab() {
       mapa[nome] = porChave;
     });
     return mapa;
-  }, [dadosCompletosHeatmap, emModoPallets]);
+  }, [dadosCompletosHeatmap, emModoPallets, emModoUnidades]);
 
-  const unidadeAtual = metricaHeatmap === "litros" ? (emModoPallets ? "pal" : "L") : undefined;
+  const unidadeAtual = metricaHeatmap === "litros" ? (emModoUnidades ? "un" : emModoPallets ? "pal" : "L") : undefined;
 
   // --- projeção (tabela separada, abaixo da tabela de dados reais) ---
   const [incluirProjecao, setIncluirProjecao] = useState(false);
@@ -7196,7 +7218,7 @@ function ProdutosTab() {
     <div>
       <div className="no-print" style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 12 }}>
         <BotaoExcel nomeAba="Produtos" gerar={() => {
-          const unid = metricaHeatmap === "litros" ? (emModoPallets ? "pallets" : "litros") : "R$";
+          const unid = metricaHeatmap === "litros" ? (emModoUnidades ? "unidades" : emModoPallets ? "pallets" : "litros") : "R$";
           const abas = abasDeHeatmap("Mês a mês", "% vs ano anterior", `Produto (${unid})`, linhasHeatmapConvertidas, dadosCompletosExibidos, { media7d: true });
           if (incluirProjecao && linhasProjecao.length) {
             const per = linhasProjecao[0].valores.map(v => v.periodo);
@@ -7275,6 +7297,14 @@ function ProdutosTab() {
               <button onClick={() => setUnidadeExibicao("pallets")} style={modoBtnStyle(unidadeExibicao === "pallets", "#4a90d9")}>
                 <Package size={13} /> Pallets
               </button>
+              <button onClick={() => setUnidadeExibicao("unidades")} style={modoBtnStyle(unidadeExibicao === "unidades", "#4a90d9")}>
+                <Boxes size={13} /> Unidades
+              </button>
+            </div>
+          )}
+          {emModoUnidades && (
+            <div style={{ color: "#666", fontSize: 11, marginBottom: 12 }}>
+              Unidades = litros ÷ tamanho da embalagem: PET 2L, PET 1L e PET 500ml contam 1 unidade cada (garrafa). Chope, garrafa e lata não têm unidade definida e não aparecem nesta visão.
             </div>
           )}
           {emModoPallets && (
