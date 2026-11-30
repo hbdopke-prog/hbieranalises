@@ -198,7 +198,7 @@ export default function NovosClientesTab({ contexto, chaveMesAtual, gasUrl }) {
 
   if (!A) return <div>{filtros}<div style={{ ...painel, color: "#aaa" }}>Escolha um período válido (início antes do fim).</div></div>;
 
-  const { novos, serie, empresa12, novos12, coortes, comCompra, fatNovos, lagMed, ativosNovos, ticketNovos, ticketBase, fat3Novos, fat3Base, porFam, ultMesFilt, ult3 } = A;
+  const { novos, base, serie, empresa12, novos12, coortes, comCompra, fatNovos, lagMed, ativosNovos, ticketNovos, ticketBase, fat3Novos, fat3Base, porFam, ultMesFilt, ult3 } = A;
   const pctAtiv = novos.length ? comCompra.length / novos.length : null;
   const pctAtivos3 = novos.length ? ativosNovos.length / novos.length : null;
   const shareEmpresa = empresa12 ? novos12 / empresa12 : null;
@@ -250,6 +250,7 @@ export default function NovosClientesTab({ contexto, chaveMesAtual, gasUrl }) {
         <>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
             <Cartao rotulo="Clientes novos" valor={String(novos.length)} nota={`${labelMes(ini)} a ${labelMes(fim)}`} />
+            <Cartao rotulo="% do total de cadastros" valor={fmtPct(novos.length + base.length ? novos.length / (novos.length + base.length) : null, 1)} nota={`Total cadastrado: ${(novos.length + base.length).toLocaleString("pt-BR")} clientes`} />
             <Cartao rotulo="Já compraram" valor={fmtPct(pctAtiv)} nota={`${comCompra.length} de ${novos.length}`} cor={pctAtiv >= 0.7 ? VERDE : pctAtiv >= 0.5 ? OURO : VERMELHO} />
             <Cartao rotulo="Ativos (3 meses)" valor={fmtPct(pctAtivos3)} nota={`${ativosNovos.length} compraram em ${labelMes(ult3[2])}–${labelMes(ult3[0])}`} />
             <Cartao rotulo="Faturamento acumulado" valor={fmtMoeda(fatNovos)} nota="desde o cadastro" />
