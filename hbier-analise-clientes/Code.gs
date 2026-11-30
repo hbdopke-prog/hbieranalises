@@ -1,7 +1,13 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v3.5
+ * Versão: v3.6
+ *
+ * v3.6 - DADOS AUTOMÁTICOS DO ERP: se existir a aba "ERP_faturamento" (gravada de hora em
+ * hora pelo robô HBier Sync direto do banco do BeerSales), o app passa a usar ela no lugar das
+ * abas coladas (faturamento, litros, produtos_*, analitico) e a aba "ERP_estoque" no lugar de
+ * "estoque". Só entram SAÍDAS (devoluções/entradas já vêm fora). Faturamento = valor cobrado.
+ * Se as abas ERP_ não existirem ou estiverem vazias, tudo continua como antes (abas coladas).
  *
  * Lê o relatório "Faturamento Mês a Mês por Clientes" exportado do ERP,
  * nas abas "faturamento" e "litros" (mesmo layout nas duas, um valor
@@ -98,27 +104,33 @@ const SHEET_UNIOES = "uniao_clientes"; // uniões de clientes (ex.: todas as loj
 function doGet(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const faturamento = lerRelatorio(ss, SHEET_FATURAMENTO);
-    const litros = lerRelatorio(ss, SHEET_LITROS);
     const cadastro = lerCadastroClientes(ss); // mapa: codigo -> { nomeFantasia, grupo, dataCriacao }
-    const combinado = combinar(faturamento, litros, cadastro);
+    const erp = lerERP(ss, cadastro); // null se as abas ERP_ não existirem
+    let combinado, produtosPorTipo = [], estoque = [];
+    if (erp) {
+      combinado = erp.dados;
+      produtosPorTipo = erp.produtosPorTipo;
+      estoque = erp.estoque;
+    } else {
+      const faturamento = lerRelatorio(ss, SHEET_FATURAMENTO);
+      const litros = lerRelatorio(ss, SHEET_LITROS);
+      combinado = combinar(faturamento, litros, cadastro);
 
-    // produtos é opcional - se der qualquer problema, não derruba o resto do app
-    let produtosPorTipo = [];
-    try {
-      const prodFat = lerRelatorioProdutos(ss, SHEET_PRODUTOS_FATURAMENTO);
-      const prodLit = lerRelatorioProdutos(ss, SHEET_PRODUTOS_LITROS);
-      produtosPorTipo = combinarProdutos(prodFat, prodLit);
-    } catch (errProdutos) {
-      produtosPorTipo = [];
-    }
+      // produtos é opcional - se der qualquer problema, não derruba o resto do app
+      try {
+        const prodFat = lerRelatorioProdutos(ss, SHEET_PRODUTOS_FATURAMENTO);
+        const prodLit = lerRelatorioProdutos(ss, SHEET_PRODUTOS_LITROS);
+        produtosPorTipo = combinarProdutos(prodFat, prodLit);
+      } catch (errProdutos) {
+        produtosPorTipo = [];
+      }
 
-    // estoque também é opcional
-    let estoque = [];
-    try {
-      estoque = lerEstoque(ss);
-    } catch (errEstoque) {
-      estoque = [];
+      // estoque também é opcional
+      try {
+        estoque = lerEstoque(ss);
+      } catch (errEstoque) {
+        estoque = [];
+      }
     }
 
     // planejamento de produção (tanques + receitas) também é opcional
@@ -134,7 +146,8 @@ function doGet(e) {
     let unioesClientes = "";
     try { unioesClientes = lerUnioesClientes(ss); } catch (e5) { unioesClientes = ""; }
     let analitico = { produtos: [], linhas: [] };
-    try { analitico = lerAnalitico(ss); } catch (e6) { analitico = { produtos: [], linhas: [], erro: String(e6.message || e6) }; }
+    if (erp) analitico = erp.analitico;
+    else { try { analitico = lerAnalitico(ss); } catch (e6) { analitico = { produtos: [], linhas: [], erro: String(e6.message || e6) }; } }
 
     return jsonResponse({
       ok: true,
@@ -147,11 +160,103 @@ function doGet(e) {
       receitas: receitas,
       produtosPorTipo: produtosPorTipo,
       estoque: estoque,
+      fonte: erp ? "ERP" : "planilha",
+      erpAtualizadoEm: erp ? erp.atualizadoEm : "",
       atualizadoEm: new Date().toISOString(),
     });
   } catch (err) {
     return jsonResponse({ ok: false, erro: String(err.message || err) });
   }
+}
+
+// ───────── v3.6: dados automáticos do ERP (abas ERP_faturamento / ERP_estoque / ERP_atualizacao) ─────────
+function lerERP(ss, cadastro) {
+  const sh = ss.getSheetByName("ERP_faturamento");
+  if (!sh || sh.getLastRow() < 2) return null;
+  const v = sh.getDataRange().getValues();
+  const cab = v[0].map(function (c) { return String(c || "").trim().toLowerCase(); });
+  const I = {}; cab.forEach(function (c, i) { I[c] = i; });
+  ["data", "id_cliente", "cliente", "produto", "litros", "valor_cobrado_item"].forEach(function (c) {
+    if (I[c] === undefined) throw new Error('Aba ERP_faturamento sem a coluna "' + c + '".');
+  });
+  function txt(r, c) { return I[c] === undefined ? "" : String(r[I[c]] === null || r[I[c]] === undefined ? "" : r[I[c]]).trim(); }
+  function num(r, c) { return I[c] === undefined ? 0 : (numeroBR(r[I[c]]) || 0); }
+  const cli = {}, prod = {}, ana = {}, prodIdx = {}, anaProdutos = [];
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i];
+    if (txt(r, "tipo_mov").toUpperCase() === "N") continue; // segurança: só saídas
+    const iso = dataParaISO(r[I["data"]]);
+    if (!iso) continue;
+    const ano = Number(iso.slice(0, 4)), mes = Number(iso.slice(5, 7)), am = iso.slice(0, 7);
+    const codigo = txt(r, "id_cliente"), razao = txt(r, "cliente");
+    const litros = num(r, "litros"), valor = num(r, "valor_cobrado_item"), qtde = num(r, "qtde");
+    const produto = txt(r, "produto");
+    if (codigo) {
+      const k = codigo + "__" + am;
+      let o = cli[k];
+      if (!o) {
+        const info = cadastro[codigo] || {};
+        o = cli[k] = {
+          codigo: codigo, razaoSocial: razao, nomeFantasia: (/[A-Za-z0-9À-ú]/.test(txt(r, "fantasia")) ? txt(r, "fantasia") : "") || info.nomeFantasia || razao,
+          grupo: txt(r, "categoria") || info.grupo || "", dataCriacao: info.dataCriacao || "",
+          ano: ano, mes: mes, faturamento: 0, litros: 0,
+        };
+      }
+      o.faturamento += valor; o.litros += litros;
+    }
+    if (produto) {
+      const kp = produto + "__" + am;
+      const p = prod[kp] || (prod[kp] = { produto: produto, ano: ano, mes: mes, faturamento: 0, litros: 0 });
+      p.faturamento += valor; p.litros += litros;
+      if (codigo) {
+        if (prodIdx[produto] === undefined) { prodIdx[produto] = anaProdutos.length; anaProdutos.push(produto); }
+        const venda = txt(r, "tipo_venda").toUpperCase() === "VENDA" ? 1 : 0;
+        const ka = codigo + "|" + prodIdx[produto] + "|" + am + "|" + venda;
+        const a = ana[ka] || (ana[ka] = [codigo, prodIdx[produto], am, venda, 0, 0, 0]);
+        a[4] += qtde; a[5] += litros; a[6] += valor;
+      }
+    }
+  }
+  function r2(x) { return Math.round(x * 100) / 100; }
+  function r3(x) { return Math.round(x * 1000) / 1000; }
+  const dados = Object.keys(cli).map(function (k) { const o = cli[k]; o.faturamento = r2(o.faturamento); o.litros = r3(o.litros); return o; });
+  dados.sort(function (a, b) {
+    if (a.nomeFantasia !== b.nomeFantasia) return a.nomeFantasia.localeCompare(b.nomeFantasia);
+    if (a.ano !== b.ano) return a.ano - b.ano;
+    return a.mes - b.mes;
+  });
+  const produtosPorTipo = Object.keys(prod).map(function (k) { const p = prod[k]; p.faturamento = r2(p.faturamento); p.litros = r3(p.litros); return p; });
+  const analitico = {
+    produtos: anaProdutos,
+    linhas: Object.keys(ana).map(function (k) { const a = ana[k]; return [a[0], a[1], a[2], a[3], r3(a[4]), r3(a[5]), r2(a[6])]; }),
+  };
+
+  let estoque = [];
+  const se = ss.getSheetByName("ERP_estoque");
+  if (se && se.getLastRow() >= 2) {
+    const e = se.getDataRange().getValues();
+    const ce = e[0].map(function (c) { return String(c || "").trim().toLowerCase(); });
+    const ip = ce.indexOf("produto"), iq = ce.indexOf("qtde"), iu = ce.indexOf("unidade");
+    for (let i = 1; i < e.length; i++) {
+      const nome = String(e[i][ip] || "").trim();
+      if (!nome) continue;
+      const q = numeroBR(e[i][iq]);
+      const un = String(e[i][iu] || "").trim().toLowerCase();
+      const ehLitro = un === "l" || un === "lt" || un === "litro" || un === "litros";
+      estoque.push({ produto: nome, unidades: ehLitro ? null : q, litros: ehLitro ? q : null });
+    }
+  } else {
+    try { estoque = lerEstoque(ss); } catch (err) { estoque = []; }
+  }
+
+  let atualizadoEm = "";
+  const sa = ss.getSheetByName("ERP_atualizacao");
+  if (sa && sa.getLastRow() >= 2) {
+    sa.getRange(2, 1, sa.getLastRow() - 1, 3).getValues().forEach(function (l) {
+      if (String(l[0]).trim() === "faturamento" && l[2] instanceof Date) atualizadoEm = l[2].toISOString();
+    });
+  }
+  return { dados: dados, produtosPorTipo: produtosPorTipo, analitico: analitico, estoque: estoque, atualizadoEm: atualizadoEm };
 }
 
 function numeroBR(bruto) {

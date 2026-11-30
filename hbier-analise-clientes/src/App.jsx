@@ -20,7 +20,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.69";
+const APP_VERSION = "v10.70";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const MetasTab = lazy(() => import("./MetasTab.jsx")); // aba Metas só é baixada quando o henrique abre
 
@@ -7963,9 +7963,11 @@ export default function App() {
   const [contexto, setContexto] = useState(null);
 
   const [atualizando, setAtualizando] = useState(false); // true enquanto atualiza em segundo plano (dados do cache já na tela)
+  const [erpAtualizadoEm, setErpAtualizadoEm] = useState(""); // v10.70: hora da última carga automática do ERP (robô HBier Sync)
 
   function aplicarJson(json) {
     if (!json.ok) throw new Error(json.erro || "Erro desconhecido ao ler a planilha.");
+    setErpAtualizadoEm(json.fonte === "ERP" ? (json.erpAtualizadoEm || "-") : "");
     setContexto(processarDados(json.dados, json.produtosPorTipo || [], json.estoque || [], json.tanques || [], json.receitas || [], json.planoSalvo || "", json.cenariosSalvos || "", json.unioesClientes || "", json.analitico || null));
     setStatus("ready");
   }
@@ -8025,6 +8027,11 @@ export default function App() {
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <img src={`${import.meta.env.BASE_URL}logo-header.png`} alt="HBier Inteligência" style={{ height: 64, display: "block" }} />
               <span style={{ color: "#555", fontSize: 12, fontFamily: "'Barlow', system-ui" }}>{APP_VERSION}</span>
+              {erpAtualizadoEm && (
+                <span title="Dados lidos automaticamente do BeerSales (atualização de hora em hora)" style={{ color: "#6FA97A", fontSize: 11, border: "1px solid #2D4A33", borderRadius: 10, padding: "2px 8px" }}>
+                  ERP {erpAtualizadoEm === "-" ? "automático" : "· " + new Date(erpAtualizadoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                </span>
+              )}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               {atualizando && <span style={{ color: "#C99700", fontSize: 12 }}>Atualizando dados…</span>}
