@@ -1,7 +1,9 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v4.2
+ * Versão: v4.3
+ *
+ * v4.3 - Margem (custos do Centro de Custos), importação de metas, snapshot mensal e resumo semanal por e-mail.
  *
  * v4.1 - Visão diária/semanal: doGet?diario=1 devolve o ERP_faturamento enxuto (aba "Diário/Semanal").
  * v4.0 - Metas: o REALIZADO passa a ser calculado do ERP (aba ERP_faturamento, só saídas, valor cobrado)
@@ -818,6 +820,12 @@ function doPost(e) {
     if (corpo.action === "metas") {
       return jsonResponse(lerMetasRestrito(corpo.usuario, corpo.senha));
     }
+    if (corpo.action === "custos") {
+      return jsonResponse(lerCustosRestrito(corpo.usuario, corpo.senha));
+    }
+    if (corpo.action === "importarMetas") {
+      return jsonResponse(importarMetasRestrito(corpo));
+    }
     if (corpo.action === "salvarCenarios") {
       return jsonResponse(salvarCenariosSalvos(corpo.cenarios));
     }
@@ -1128,6 +1136,179 @@ function combinar(faturamentoRows, litrosRows, cadastro) {
   });
 
   return lista;
+}
+
+// ======================= v4.3 =======================
+// Custos (lidos do "HBier — Centro de Custos"), importação de metas, snapshot mensal e resumo semanal por e-mail.
+const SS_CENTRO_CUSTOS = "1wMvVz5St7mdTU4GVh5WdCHOo6TtPvnxsEAeQEw-7uyk"; // planilha "HBier — Centro de Custos"
+const SHEET_SNAPSHOT = "snapshot_mensal";
+const EMAIL_RESUMO = ""; // vazio = e-mail da conta dona do script
+
+function exigirDono_(usuario, senha) {
+  const aut = autenticar(usuario, senha);
+  if (!aut.ok) return aut;
+  if (USUARIOS_METAS.indexOf(String(usuario || "").trim().toLowerCase()) === -1) return { ok: false, erro: "Sem permissão." };
+  return { ok: true };
+}
+
+// Custo do produto por litro (aba "Margem por SKU" do Centro de Custos) + impostos e custos variáveis das Premissas.
+function lerCustosRestrito(usuario, senha) {
+  const aut = exigirDono_(usuario, senha); if (!aut.ok) return aut;
+  const c = SpreadsheetApp.openById(SS_CENTRO_CUSTOS);
+  const sh = c.getSheetByName("Margem por SKU");
+  if (!sh) return { ok: false, erro: 'Aba "Margem por SKU" não encontrada no Centro de Custos.' };
+  const v = sh.getDataRange().getValues();
+  let h = -1;
+  for (let i = 0; i < v.length; i++) { if (String(v[i][0]).trim().toLowerCase() === "código" || String(v[i][0]).trim().toLowerCase() === "codigo") { h = i; break; } }
+  if (h < 0) return { ok: false, erro: "Cabeçalho da aba Margem por SKU não encontrado." };
+  const I = {}; v[h].forEach(function (t, k) { I[String(t).trim().toLowerCase()] = k; });
+  const iProd = I["produto"], iCusto = I["custo do produto por litro (r$)"], iPreco = I["preço por litro (r$)"], iLit = I["litros vendidos"], iGrupo = I["grupo"];
+  if (iProd === undefined || iCusto === undefined) return { ok: false, erro: "Colunas Produto / Custo do produto por litro não encontradas." };
+  const produtos = [];
+  for (let i = h + 1; i < v.length; i++) {
+    const r = v[i]; const nome = String(r[iProd] || "").trim(); if (!nome) continue;
+    const custo = numeroBR(r[iCusto]); if (custo === null) continue;
+    produtos.push({ codigo: String(r[0] || "").trim(), produto: nome, grupo: iGrupo === undefined ? "" : String(r[iGrupo] || ""), custoLitro: custo, precoLitro: iPreco === undefined ? null : numeroBR(r[iPreco]), litros: iLit === undefined ? null : numeroBR(r[iLit]) });
+  }
+  let imposto = 17.5, variavel = 4;
+  try {
+    const p = c.getSheetByName("Premissas").getDataRange().getValues();
+    p.forEach(function (r) {
+      const t = String(r[0] || "").trim().toLowerCase();
+      if (t === "impostos usados nos cálculos") { const n = numeroBR(r[1]); if (n !== null) imposto = n; }
+      if (t === "custos variáveis comerciais usados nos cálculos") { const n = numeroBR(r[1]); if (n !== null) variavel = n; }
+    });
+  } catch (eP) {}
+  return { ok: true, produtos: produtos, impostoPct: imposto, variavelPct: variavel };
+}
+
+function normNomeMeta_(s) { return String(s || "").trim().toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+
+// Importa metas de um mês: itens = [{ grupo, vendedor, meta }]. Atualiza a meta se já existir a linha; senão cria (realizado 0).
+function importarMetasRestrito(corpo) {
+  const aut = exigirDono_(corpo.usuario, corpo.senha); if (!aut.ok) return aut;
+  const ano = Number(corpo.ano), mes = Number(corpo.mes), itens = corpo.itens || [];
+  if (!ano || !mes || mes < 1 || mes > 12 || !itens.length) return { ok: false, erro: "Informe ano, mês e ao menos uma linha." };
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(SHEET_METAS) || ss.insertSheet(SHEET_METAS);
+  if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, 6).setValues([["ano", "mes", "grupo", "vendedor", "meta", "realizado"]]);
+  const v = sh.getDataRange().getValues();
+  const idx = {};
+  for (let i = 1; i < v.length; i++) idx[Number(v[i][0]) + "|" + Number(v[i][1]) + "|" + normNomeMeta_(v[i][2]) + "|" + normNomeMeta_(v[i][3])] = i + 1;
+  let atualizadas = 0; const novas = [];
+  itens.forEach(function (it) {
+    const g = normNomeMeta_(it.grupo), vd = normNomeMeta_(it.vendedor), m = Number(it.meta);
+    if (!g || !vd || isNaN(m)) return;
+    const k = ano + "|" + mes + "|" + g + "|" + vd;
+    if (idx[k]) { sh.getRange(idx[k], 5).setValue(m); atualizadas++; } else { novas.push([ano, mes, g, vd, m, 0]); idx[k] = -1; }
+  });
+  if (novas.length) sh.getRange(sh.getLastRow() + 1, 1, novas.length, 6).setValues(novas);
+  return { ok: true, atualizadas: atualizadas, criadas: novas.length };
+}
+
+// Foto dos meses FECHADOS (valor, litros, pedidos e clientes por grupo) — não muda se o ERP for revisado depois.
+// Roda sozinho no dia 2 de cada mês (gatilho criado por instalarGatilhos) e só grava meses que ainda não estão na aba.
+function snapshotMensal() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const d = lerDiarioERP_(ss);
+  if (!d.ok || !d.linhas.length) return;
+  const tz = ss.getSpreadsheetTimeZone();
+  const mesAtual = Utilities.formatDate(new Date(), tz, "yyyy-MM");
+  const primeiro = d.linhas[0][0];
+  const mesPrimeiro = primeiro.substring(0, 7);
+  const primeiroIncompleto = Number(primeiro.substring(8, 10)) > 5;
+  let sh = ss.getSheetByName(SHEET_SNAPSHOT);
+  if (!sh) { sh = ss.insertSheet(SHEET_SNAPSHOT); sh.getRange(1, 1, 1, 8).setValues([["ano", "mes", "grupo", "valor", "litros", "pedidos", "clientes", "gravado_em"]]); }
+  const ja = {};
+  const v = sh.getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) ja[Number(v[i][0]) + "-" + ("0" + Number(v[i][1])).slice(-2)] = true;
+  const agg = {};
+  d.linhas.forEach(function (l) {
+    const mk = l[0].substring(0, 7);
+    if (mk >= mesAtual || ja[mk] || (primeiroIncompleto && mk === mesPrimeiro)) return;
+    const grupo = String(d.clientes[l[1]][2] || "SEM GRUPO").trim() || "SEM GRUPO";
+    const k = mk + "|" + grupo;
+    const a = agg[k] || (agg[k] = { mk: mk, grupo: grupo, valor: 0, litros: 0, pedidos: 0, cli: {} });
+    a.valor += l[6]; a.litros += l[5]; a.pedidos += l[7] || 0; a.cli[l[1]] = true;
+  });
+  const agora = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm");
+  const linhas = Object.keys(agg).sort().map(function (k) {
+    const a = agg[k];
+    return [Number(a.mk.substring(0, 4)), Number(a.mk.substring(5, 7)), a.grupo, Math.round(a.valor * 100) / 100, Math.round(a.litros * 100) / 100, a.pedidos, Object.keys(a.cli).length, agora];
+  });
+  if (linhas.length) sh.getRange(sh.getLastRow() + 1, 1, linhas.length, 8).setValues(linhas);
+}
+
+// E-mail de segunda-feira: semana que passou, mês até agora vs meta, maiores clientes e clientes críticos.
+function resumoSemanal() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const d = lerDiarioERP(ss);
+  if (!d.ok || !d.linhas.length) return;
+  const tz = ss.getSpreadsheetTimeZone();
+  const U = function (iso) { const p = iso.split("-"); return Date.UTC(+p[0], +p[1] - 1, +p[2]); };
+  const add = function (iso, n) { return Utilities.formatDate(new Date(U(iso) + n * 864e5), "UTC", "yyyy-MM-dd"); };
+  const ate = d.ate;
+  const dow = (new Date(U(ate)).getUTCDay() + 6) % 7;
+  const segAtual = add(ate, -dow);
+  const ini = add(segAtual, -7), fim = add(segAtual, -1);
+  const soma = function (a, b) { let t = 0; d.linhas.forEach(function (l) { if (l[0] >= a && l[0] <= b) t += l[6]; }); return t; };
+  const sem = soma(ini, fim), semAnt = soma(add(ini, -7), add(fim, -7)), semAno = soma(add(ini, -364), add(fim, -364));
+  const brl = function (x) { return "R$ " + Math.round(x).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "."); };
+  const pct = function (a, b) { return b > 0 ? (a / b - 1 >= 0 ? "+" : "") + ((a / b - 1) * 100).toFixed(1).replace(".", ",") + "%" : "—"; };
+  // mês até agora
+  const mk = ate.substring(0, 7), dia = Number(ate.substring(8, 10));
+  const ano = Number(mk.substring(0, 4)), mes = Number(mk.substring(5, 7));
+  const diasMes = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  const mkAnt = (ano - 1) + "-" + ("0" + mes).slice(-2);
+  let mtd = 0, antAte = 0, antTot = 0;
+  d.linhas.forEach(function (l) {
+    const m = l[0].substring(0, 7);
+    if (m === mk) mtd += l[6];
+    else if (m === mkAnt) { antTot += l[6]; if (Number(l[0].substring(8, 10)) <= dia) antAte += l[6]; }
+  });
+  const frac = antTot > 0 && antAte / antTot >= 0.1 ? antAte / antTot : dia / diasMes;
+  const proj = mtd / frac;
+  let meta = 0;
+  const shM = ss.getSheetByName(SHEET_METAS);
+  if (shM) shM.getDataRange().getValues().slice(1).forEach(function (r) { if (Number(r[0]) === ano && Number(r[1]) === mes) meta += numeroBR(r[4]) || 0; });
+  // top clientes da semana
+  const porCli = {};
+  d.linhas.forEach(function (l) { if (l[0] >= ini && l[0] <= fim) porCli[l[1]] = (porCli[l[1]] || 0) + l[6]; });
+  const top = Object.keys(porCli).sort(function (a, b) { return porCli[b] - porCli[a]; }).slice(0, 5);
+  // clientes críticos (>2,5x o intervalo normal, até 180 dias)
+  const datas = {}, v12 = {}; const lim12 = (ano - 1) + ate.substring(4);
+  d.linhas.forEach(function (l) { (datas[l[1]] || (datas[l[1]] = {}))[l[0]] = true; if (l[0] > lim12) v12[l[1]] = (v12[l[1]] || 0) + l[6]; });
+  const crit = [];
+  Object.keys(datas).forEach(function (ci) {
+    const ds = Object.keys(datas[ci]).sort(); if (ds.length < 3 || !(v12[ci] > 0)) return;
+    const gaps = []; for (let i = 1; i < ds.length; i++) gaps.push((U(ds[i]) - U(ds[i - 1])) / 864e5);
+    const rec = gaps.slice(-8).sort(function (a, b) { return a - b; });
+    const mid = rec.length >> 1, med = Math.max(1, rec.length % 2 ? rec[mid] : (rec[mid - 1] + rec[mid]) / 2);
+    const desde = (U(ate) - U(ds[ds.length - 1])) / 864e5;
+    if (desde <= 180 && desde / med >= 2.5) crit.push({ nome: d.clientes[ci][1], desde: Math.round(desde), med: Math.round(med), v12: v12[ci] });
+  });
+  crit.sort(function (a, b) { return b.v12 - a.v12; });
+  const br = function (iso) { return iso.substring(8, 10) + "/" + iso.substring(5, 7); };
+  let html = '<div style="font-family:Arial,sans-serif;max-width:640px;color:#222">';
+  html += "<h2 style='margin:0 0 4px'>HBier — resumo da semana</h2><div style='color:#777;margin-bottom:14px'>Semana de " + br(ini) + " a " + br(fim) + " · dados do ERP até " + br(ate) + "</div>";
+  html += "<p><b>Faturamento da semana:</b> " + brl(sem) + "<br>vs semana anterior: " + pct(sem, semAnt) + " · vs mesma semana do ano passado: " + pct(sem, semAno) + "</p>";
+  html += "<p><b>Mês em andamento:</b> " + brl(mtd) + " até o dia " + dia + " · projeção de fechamento " + brl(proj) + (meta > 0 ? " (" + Math.round(proj / meta * 100) + "% da meta de " + brl(meta) + ")" : "") + "</p>";
+  html += "<p><b>Maiores clientes da semana</b></p><ol>" + top.map(function (ci) { return "<li>" + d.clientes[ci][1] + " — " + brl(porCli[ci]) + "</li>"; }).join("") + "</ol>";
+  html += "<p><b>Clientes críticos</b> (" + crit.length + " no total; 5 maiores):</p>" + (crit.length ? "<ul>" + crit.slice(0, 5).map(function (c) { return "<li>" + c.nome + " — " + c.desde + " dias sem comprar (normal: a cada " + c.med + " dias) · " + brl(c.v12) + " em 12 meses</li>"; }).join("") + "</ul>" : "<p>Nenhum.</p>");
+  html += "<p style='color:#999;font-size:12px'>Detalhes no app HBier BI, aba Inteligência.</p></div>";
+  const para = EMAIL_RESUMO || Session.getEffectiveUser().getEmail();
+  MailApp.sendEmail({ to: para, subject: "HBier — resumo da semana " + br(ini) + " a " + br(fim), htmlBody: html });
+}
+
+// Rode UMA vez no editor (Executar > instalarGatilhos) e autorize: cria o e-mail de segunda 7h e o snapshot do dia 2.
+function instalarGatilhos() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    const f = t.getHandlerFunction();
+    if (f === "resumoSemanal" || f === "snapshotMensal") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("resumoSemanal").timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).create();
+  ScriptApp.newTrigger("snapshotMensal").timeBased().onMonthDay(2).atHour(6).create();
+  snapshotMensal();
 }
 
 function jsonResponse(obj) {

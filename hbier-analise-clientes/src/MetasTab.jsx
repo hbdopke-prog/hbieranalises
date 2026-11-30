@@ -181,6 +181,55 @@ function RitmoDoMes({ gasUrl, porFam, chaveMes }) {
   );
 }
 
+
+/* ---------- importar metas coladas (grupo ; vendedor ; meta) ---------- */
+const numBR = t => { let x = String(t).replace(/[R$\s]/g, ""); if (x.includes(",")) x = x.replace(/\./g, "").replace(",", "."); else if ((x.match(/\./g) || []).length > 1 || /^\d{1,3}\.\d{3}$/.test(x)) x = x.replace(/\./g, ""); const n = parseFloat(x); return isNaN(n) ? null : n; };
+function ImportarMetas({ gasUrl, usuario, senha, chaveMesAtual, aoImportar }) {
+  const [aberto, setAberto] = useState(false);
+  const [mes, setMes] = useState(somaMeses(chaveMesAtual, 1));
+  const [texto, setTexto] = useState("");
+  const [msg, setMsg] = useState("");
+  const [envio, setEnvio] = useState(false);
+  const itens = useMemo(() => texto.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+    const c = l.split(/\t|;/).map(x => x.trim()).filter(x => x !== "");
+    if (c.length < 3) return null;
+    const meta = numBR(c[c.length - 1]); if (meta == null) return null;
+    return { grupo: c[0], vendedor: c[1], meta };
+  }).filter(Boolean), [texto]);
+  function enviar() {
+    const [ano, m] = mes.split("-").map(Number);
+    setEnvio(true); setMsg("");
+    fetch(gasUrl, { method: "POST", body: JSON.stringify({ action: "importarMetas", usuario, senha, ano, mes: m, itens }) })
+      .then(r => r.json()).then(j => {
+        if (!j.ok) throw new Error(/desconhecida/i.test(j.erro || "") ? "O Apps Script ainda não tem a importação de metas (Code.gs v4.3)." : (j.erro || "Erro ao importar."));
+        setMsg(`Importado: ${j.criadas} linhas novas e ${j.atualizadas} atualizadas em ${labelMes(mes)}.`); setTexto(""); aoImportar();
+      }).catch(e => setMsg("⚠️ " + (e.message || e))).finally(() => setEnvio(false));
+  }
+  return (
+    <Secao titulo="Importar metas de um mês" sub="Copie a tabela de metas do BeerSales (Grupo, Vendedor, Meta — separados por tabulação ou ponto e vírgula) e cole aqui. Meta já lançada para o mesmo grupo e vendedor é atualizada; as demais são criadas.">
+      {!aberto ? <button style={btn} onClick={() => setAberto(true)}>Abrir importação</button> : (
+        <div>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 8, flexWrap: "wrap" }}>
+            <span style={{ color: "#8a948d", fontSize: 12 }}>Mês</span>
+            <input type="month" value={mes} onChange={e => setMes(e.target.value)} style={{ background: "#0E1510", color: "#fff", border: "1px solid #444", borderRadius: 6, padding: "6px 8px" }} />
+          </div>
+          <textarea value={texto} onChange={e => setTexto(e.target.value)} rows={7} placeholder={"1. VAREJO HBIER\tPEDRO ROCKEMBACH\t697.944\n2. PDVS HBIER\tANDERSON FERNANDO\t66.552"} style={{ width: "100%", boxSizing: "border-box", background: "#0E1510", color: "#fff", border: "1px solid #444", borderRadius: 6, padding: 8, fontFamily: "monospace", fontSize: 12 }} />
+          {itens.length > 0 && (
+            <div style={{ margin: "8px 0", color: "#ddd", fontSize: 13 }}>
+              {itens.length} linhas reconhecidas · total {fmtMoeda(itens.reduce((a, x) => a + x.meta, 0))}
+              <Tabela><tbody>{itens.slice(0, 20).map((x, i) => <tr key={i}><td style={tdL}>{x.grupo}</td><td style={tdL}>{x.vendedor}</td><td style={td}>{fmtMoeda(x.meta)}</td></tr>)}</tbody></Tabela>
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 8 }}>
+            <button style={{ ...btn, opacity: itens.length && !envio ? 1 : 0.5 }} disabled={!itens.length || envio} onClick={enviar}>{envio ? "Importando…" : `Importar ${itens.length} metas em ${labelMes(mes)}`}</button>
+            {msg && <span style={{ color: msg.startsWith("⚠️") ? "#ffb4a8" : "#9be3b0", fontSize: 13 }}>{msg}</span>}
+          </div>
+        </div>
+      )}
+    </Secao>
+  );
+}
+
 /* ---------- componente ---------- */
 export default function MetasTab({ contexto, usuario, senha, gasUrl, chaveMesAtual }) {
   const [estado, setEstado] = useState("carregando"); // carregando | ok | erro
@@ -492,6 +541,7 @@ export default function MetasTab({ contexto, usuario, senha, gasUrl, chaveMesAtu
           </div>
         </Secao>
       )}
+      <ImportarMetas gasUrl={gasUrl} usuario={usuario} senha={senha} chaveMesAtual={chaveMesAtual} aoImportar={carregar} />
     </div>
   );
 }

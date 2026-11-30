@@ -20,7 +20,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.85";
+const APP_VERSION = "v10.86";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -8328,7 +8328,7 @@ export default function App() {
               )}
               {tab === "inteligencia" && veDiario && (
                 <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}>
-                  <InteligenciaTab gasUrl={GAS_URL} contexto={contexto} />
+                  <InteligenciaTab gasUrl={GAS_URL} contexto={contexto} usuario={loginDigitado} senha={senhaLogin} />
                 </Suspense>
               )}
               {tab === "metas" && veMetas && (

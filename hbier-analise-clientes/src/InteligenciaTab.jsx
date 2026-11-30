@@ -85,7 +85,7 @@ function preparar(d) {
   return { dias, vendDom, meses };
 }
 
-export default function InteligenciaTab({ gasUrl, contexto }) {
+export default function InteligenciaTab({ gasUrl, contexto, usuario, senha }) {
   const [dados, setDados] = useState(() => diarioEmCache());
   const [erro, setErro] = useState("");
   const [vis, setVis] = useState("risco");
@@ -103,7 +103,7 @@ export default function InteligenciaTab({ gasUrl, contexto }) {
   if (!base) return <div style={{ ...painel, color: "#ddd" }}>Ainda não há dados do ERP.</div>;
   const ate = dados.ate || dados.linhas[dados.linhas.length - 1][0];
 
-  const VIS = [["risco", "⚠️ Clientes em risco"], ["abc", "📊 Curva ABC"], ["ticket", "🧾 Ticket e frequência"], ["vend", "👤 Por vendedor"], ["conf", "✅ Conferência ERP × BI"]];
+  const VIS = [["risco", "⚠️ Clientes em risco"], ["abc", "📊 Curva ABC"], ["ticket", "🧾 Ticket e frequência"], ["vend", "👤 Por vendedor"], ["margem", "💰 Margem"], ["conf", "✅ Conferência ERP × BI"]];
   return (
     <div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
@@ -114,6 +114,7 @@ export default function InteligenciaTab({ gasUrl, contexto }) {
       {vis === "abc" && <Abc dados={dados} base={base} ate={ate} />}
       {vis === "ticket" && <Ticket dados={dados} base={base} ate={ate} />}
       {vis === "vend" && <PorVendedor dados={dados} base={base} ate={ate} />}
+      {vis === "margem" && <Margem dados={dados} base={base} ate={ate} gasUrl={gasUrl} usuario={usuario} senha={senha} />}
       {vis === "conf" && <Conferencia base={base} ate={ate} contexto={contexto} />}
     </div>
   );
@@ -401,5 +402,112 @@ function Conferencia({ base, ate, contexto }) {
         </tbody>
       </Tabela>
     </Secao>
+  );
+}
+
+// ---------- 6) margem por produto e por cliente (custo do Centro de Custos) ----------
+const normProd = t => semAcento(t).replace(/\s+/g, " ").trim();
+function Margem({ dados, base, ate, gasUrl, usuario, senha }) {
+  const [custos, setCustos] = useState(null);
+  const [erro, setErro] = useState("");
+  const [janela, setJanela] = useState(6);
+  const [imp, setImp] = useState(null);
+  const [vari, setVari] = useState(null);
+  const [vis, setVis] = useState("cliente");
+  const [busca, setBusca] = useState("");
+  const [soNeg, setSoNeg] = useState(false);
+  const mesFim = ate.slice(0, 7);
+  useEffect(() => {
+    let vivo = true;
+    fetch(gasUrl, { method: "POST", body: JSON.stringify({ action: "custos", usuario, senha }) })
+      .then(r => r.json()).then(j => {
+        if (!vivo) return;
+        if (!j.ok) throw new Error(/desconhecida/i.test(j.erro || "") ? "O Apps Script ainda não tem a ação de custos. Cole o Code.gs v4.3 e publique uma NOVA VERSÃO da implantação." : (j.erro || "Erro ao ler os custos."));
+        setCustos(j); setImp(j.impostoPct); setVari(j.variavelPct);
+      }).catch(e => { if (vivo) setErro(String(e.message || e)); });
+    return () => { vivo = false; };
+  }, [gasUrl, usuario, senha]);
+
+  const calc = useMemo(() => {
+    if (!custos) return null;
+    const custoPorProd = {}; custos.produtos.forEach(p => { custoPorProd[normProd(p.produto)] = p.custoLitro; });
+    const cp = dados.produtos.map(n => custoPorProd[normProd(n)]);
+    const ini = `${mesAnterior(mesFim, janela - 1)}-01`;
+    const pI = (imp == null ? custos.impostoPct : imp) / 100, vI = (vari == null ? custos.variavelPct : vari) / 100;
+    const cli = new Map(), prod = new Map(); let semCusto = 0, total = 0;
+    for (const l of dados.linhas) {
+      if (l[0] < ini) continue;
+      const valor = l[6], litros = l[5]; total += valor;
+      const c = cp[l[2]];
+      if (c === undefined) { semCusto += valor; continue; }
+      const margem = valor * (1 - pI - vI) - c * litros;
+      let a = cli.get(l[1]); if (!a) { a = { valor: 0, litros: 0, margem: 0 }; cli.set(l[1], a); } a.valor += valor; a.litros += litros; a.margem += margem;
+      let b = prod.get(l[2]); if (!b) { b = { valor: 0, litros: 0, margem: 0 }; prod.set(l[2], b); } b.valor += valor; b.litros += litros; b.margem += margem;
+    }
+    const comCusto = total - semCusto;
+    const sumM = [...cli.values()].reduce((x, o) => x + o.margem, 0);
+    const clientes = [...cli.entries()].map(([ci, o]) => ({ ci, nome: dados.clientes[ci][1], grupo: famDoGrupo(dados.clientes[ci][2]), vend: base.vendDom[ci] >= 0 ? dados.vendedores[base.vendDom[ci]] : "—", ...o })).filter(o => o.valor > 0).sort((a, b) => b.margem - a.margem);
+    const produtos = [...prod.entries()].map(([pi, o]) => ({ nome: dados.produtos[pi], custoL: cp[pi], ...o })).sort((a, b) => b.margem - a.margem);
+    return { clientes, produtos, total, semCusto, comCusto, sumM };
+  }, [custos, dados, base, janela, imp, vari, mesFim]);
+
+  if (erro) return <div style={{ ...painel, color: "#ffb4a8" }}>⚠️ {erro}</div>;
+  if (!calc) return <div style={{ color: "#aaa", padding: 20 }}>Carregando custos do Centro de Custos…</div>;
+  const pct = (m, v) => (v > 0 ? m / v : null);
+  const corM = p => (p == null ? "#ddd" : p < 0.15 ? VERMELHO : p < 0.3 ? LARANJA : VERDE);
+  const lista = calc.clientes.filter(o => (!busca || semAcento(o.nome).includes(semAcento(busca))) && (!soNeg || pct(o.margem, o.valor) < 0.15));
+  const nBaixa = calc.clientes.filter(o => pct(o.margem, o.valor) < 0.15).length;
+  function exportar() {
+    baixarExcel("HBier_Margem_Estimada", [
+      { nome: "Por cliente", linhas: [["Cliente", "Grupo", "Vendedor", "Litros", "Faturamento (R$)", "Preço por litro", "Margem contribuição estimada (R$)", "Margem por litro", "Margem %"], ...calc.clientes.map(o => [o.nome, o.grupo, o.vend, o.litros, o.valor, o.litros ? o.valor / o.litros : "", o.margem, o.litros ? o.margem / o.litros : "", pct(o.margem, o.valor)])] },
+      { nome: "Por produto", linhas: [["Produto", "Custo por litro", "Litros", "Faturamento (R$)", "Margem estimada (R$)", "Margem por litro", "Margem %"], ...calc.produtos.map(o => [o.nome, o.custoL, o.litros, o.valor, o.margem, o.litros ? o.margem / o.litros : "", pct(o.margem, o.valor)])] },
+    ]);
+  }
+  const inpN = { ...inp, width: 64 };
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+        <span style={{ color: CINZA, fontSize: 12 }}>Período</span>
+        {[[3, "3 meses"], [6, "6 meses"], [12, "12 meses"]].map(([n, t]) => <button key={n} style={pill(janela === n)} onClick={() => setJanela(n)}>{t}</button>)}
+        <span style={{ color: CINZA, fontSize: 12, marginLeft: 8 }}>Impostos %</span><input style={inpN} type="number" step="0.5" value={imp == null ? custos.impostoPct : imp} onChange={e => setImp(e.target.value === "" ? 0 : Number(e.target.value))} />
+        <span style={{ color: CINZA, fontSize: 12 }}>Variáveis comerciais %</span><input style={inpN} type="number" step="0.5" value={vari == null ? custos.variavelPct : vari} onChange={e => setVari(e.target.value === "" ? 0 : Number(e.target.value))} />
+      </div>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
+        <Cartao rotulo="Margem de contribuição estimada" valor={fmtMoeda(calc.sumM)} nota={`${fmtPct(pct(calc.sumM, calc.comCusto))} do faturamento com custo`} cor={corM(pct(calc.sumM, calc.comCusto))} />
+        <Cartao rotulo="Faturamento do período" valor={fmtMoeda(calc.total)} nota={`${fmtPct(calc.comCusto / (calc.total || 1), 0)} tem custo cadastrado`} />
+        <Cartao rotulo="Clientes com margem < 15%" valor={nBaixa} nota={`de ${calc.clientes.length} clientes`} cor={nBaixa ? LARANJA : VERDE} />
+      </div>
+      <Secao titulo="Margem estimada" sub="Margem de contribuição = faturamento − impostos − custos variáveis comerciais − custo do produto (custo por litro da aba Margem por SKU do seu Centro de Custos, que vem do custo médio de produção do ERP). Usa um imposto médio único: é uma estimativa para comparar clientes e produtos. Para o número oficial por canal, use o Centro de Custos. Eventos e itens sem custo cadastrado ficam de fora." direita={<button style={btn} onClick={exportar}>📊 Exportar Excel</button>}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10, alignItems: "center" }}>
+          <button style={pill(vis === "cliente")} onClick={() => setVis("cliente")}>Por cliente</button>
+          <button style={pill(vis === "produto")} onClick={() => setVis("produto")}>Por produto</button>
+          {vis === "cliente" && <>
+            <input style={{ ...inp, width: 200 }} placeholder="Buscar cliente…" value={busca} onChange={e => setBusca(e.target.value)} />
+            <button style={pill(soNeg, LARANJA)} onClick={() => setSoNeg(!soNeg)}>Só margem &lt; 15%</button>
+          </>}
+        </div>
+        {vis === "cliente" ? (
+          <Tabela>
+            <thead><tr><th style={thL}>Cliente</th><th style={thL}>Grupo</th><th style={thL}>Vendedor</th><th style={th}>Litros</th><th style={th}>Faturamento</th><th style={th}>Preço/L</th><th style={th}>Margem</th><th style={th}>Margem/L</th><th style={th}>Margem %</th></tr></thead>
+            <tbody>
+              {lista.slice(0, 400).map(o => { const p = pct(o.margem, o.valor); return (
+                <tr key={o.ci}><td style={tdL}>{o.nome}</td><td style={tdL}>{o.grupo}</td><td style={tdL}>{o.vend}</td><td style={td}>{fmtNum(o.litros)}</td><td style={td}>{fmtMoeda(o.valor)}</td><td style={td}>{o.litros ? `R$ ${fmtNum(o.valor / o.litros, 2)}` : "—"}</td>
+                  <td style={td}>{fmtMoeda(o.margem)}</td><td style={td}>{o.litros ? `R$ ${fmtNum(o.margem / o.litros, 2)}` : "—"}</td><td style={{ ...td, color: corM(p), fontWeight: 700 }}>{fmtPct(p)}</td></tr>
+              ); })}
+            </tbody>
+          </Tabela>
+        ) : (
+          <Tabela>
+            <thead><tr><th style={thL}>Produto</th><th style={th}>Custo/L</th><th style={th}>Litros</th><th style={th}>Faturamento</th><th style={th}>Margem</th><th style={th}>Margem/L</th><th style={th}>Margem %</th></tr></thead>
+            <tbody>
+              {calc.produtos.map(o => { const p = pct(o.margem, o.valor); return (
+                <tr key={o.nome}><td style={tdL}>{o.nome}</td><td style={td}>{`R$ ${fmtNum(o.custoL, 2)}`}</td><td style={td}>{fmtNum(o.litros)}</td><td style={td}>{fmtMoeda(o.valor)}</td><td style={td}>{fmtMoeda(o.margem)}</td><td style={td}>{o.litros ? `R$ ${fmtNum(o.margem / o.litros, 2)}` : "—"}</td><td style={{ ...td, color: corM(p), fontWeight: 700 }}>{fmtPct(p)}</td></tr>
+              ); })}
+            </tbody>
+          </Tabela>
+        )}
+        {vis === "cliente" && lista.length > 400 && <div style={{ color: CINZA, fontSize: 12, marginTop: 6 }}>Mostrando 400 de {lista.length}. O Excel traz todos.</div>}
+      </Secao>
+    </div>
   );
 }
