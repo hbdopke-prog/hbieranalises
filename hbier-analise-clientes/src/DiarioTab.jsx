@@ -105,8 +105,9 @@ async function baixarExcel(abas) {
   XLSX.writeFile(wb, `HBier_Diario_Semanal_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
+let CACHE = null; // fica guardado ao trocar de aba
 export default function DiarioTab({ gasUrl }) {
-  const [dados, setDados] = useState(null);
+  const [dados, setDados] = useState(CACHE);
   const [erro, setErro] = useState("");
   const [agr, setAgr] = useState("semana");
   const [medida, setMedida] = useState("valor");
@@ -121,10 +122,12 @@ export default function DiarioTab({ gasUrl }) {
 
   useEffect(() => {
     let vivo = true;
+    if (CACHE) { const f = CACHE.ate || (CACHE.linhas.length ? CACHE.linhas[CACHE.linhas.length - 1][0] : ""); setFim(f); setIni(f ? addDias(f, -83) : ""); return; }
     fetch(`${gasUrl}?diario=1`).then(r => r.json()).then(j => {
       if (!vivo) return;
       if (!j || !j.ok) { setErro((j && j.erro) || "Não foi possível carregar os dados diários."); return; }
-      setDados(j);
+      if (!Array.isArray(j.clientes) || !Array.isArray(j.linhas)) { setErro("O Apps Script ainda está na versão antiga. Cole o Code.gs v4.1 no Apps Script e publique uma NOVA VERSÃO da implantação (Implantar → Gerenciar implantações → Editar → Nova versão)."); return; }
+      CACHE = j; setDados(j);
       const fimISO = j.ate || (j.linhas.length ? j.linhas[j.linhas.length - 1][0] : "");
       setFim(fimISO);
       setIni(fimISO ? addDias(fimISO, -83) : "");
@@ -237,7 +240,7 @@ export default function DiarioTab({ gasUrl }) {
   }
 
   if (erro) return <div style={{ ...painel, color: "#ffb4a8" }}>⚠️ {erro}</div>;
-  if (!dados) return <div style={{ color: "#aaa", padding: 20 }}>Carregando vendas diárias do ERP…</div>;
+  if (!dados) return <div style={{ color: "#aaa", padding: 20 }}>Carregando vendas diárias do ERP… (a primeira vez pode levar até ~30 segundos; depois fica guardado enquanto o app estiver aberto)</div>;
   if (!dados.linhas.length) return <div style={{ ...painel, color: "#ddd" }}>Ainda não há dados do ERP (aba ERP_faturamento) para a visão diária.</div>;
 
   const vendOrd = dados.vendedores.map((v, i) => [v, i]).sort((a, b) => a[0].localeCompare(b[0]));
