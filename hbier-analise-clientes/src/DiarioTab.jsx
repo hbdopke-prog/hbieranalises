@@ -211,8 +211,8 @@ export default function DiarioTab({ gasUrl }) {
       const c = dados.clientes[l[1]];
       if (c[3]) {
         temCidade = true;
-        const kc = c[3] + "|" + (c[4] || "");
-        const oc = cidades[kc] || (cidades[kc] = { cidade: c[3], uf: c[4] || "", valor: 0, cli: new Set() });
+        const kc = c[3] + "|" + (c[4] || "") + "|" + (c[5] || "");
+        const oc = cidades[kc] || (cidades[kc] = { cidade: c[3], uf: c[4] || "", bairro: c[5] || "", valor: 0, cli: new Set() });
         oc.valor += medidaDe(l); oc.cli.add(l[1]);
       }
     }
@@ -226,7 +226,7 @@ export default function DiarioTab({ gasUrl }) {
       }
     }
     const porFaixa = FAMILIAS.filter(f => faixas[f.id]).map(f => ({ id: f.id, nome: f.nome, v: faixas[f.id].v, ant: faixas[f.id].ant, ped: faixas[f.id].ped, nCli: faixas[f.id].cli.size }));
-    const pontosMapa = Object.values(cidades).map(o => ({ cidade: o.cidade, uf: o.uf, valor: o.valor, clientes: o.cli.size }));
+    const pontosMapa = Object.values(cidades).map(o => ({ cidade: o.cidade, uf: o.uf, bairro: o.bairro, valor: o.valor, clientes: o.cli.size }));
     const rank = Object.values(porCli).sort((a, b) => b.valor - a.valor);
     const det = Object.values(detalhe).sort((a, b) => (a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : b.valor - a.valor));
     const comValor = atual.filter(o => o.valor > 0);

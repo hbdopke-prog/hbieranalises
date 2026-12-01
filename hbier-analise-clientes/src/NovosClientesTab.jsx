@@ -91,8 +91,8 @@ function MapaNovos({ novos, gasUrl }) {
     const m = {};
     novos.forEach(n => {
       const c = cid[String(n.cod)]; if (!c) return;
-      const k = c[0] + "|" + c[1];
-      const o = m[k] || (m[k] = { cidade: c[0], uf: c[1], valor: 0, clientes: 0 });
+      const k = c[0] + "|" + c[1] + "|" + (c[2] || "");
+      const o = m[k] || (m[k] = { cidade: c[0], uf: c[1], bairro: c[2] || "", valor: 0, clientes: 0 });
       o.clientes += 1; o.valor += medida === "fat" ? n.fatTotal : 1;
     });
     return Object.values(m);

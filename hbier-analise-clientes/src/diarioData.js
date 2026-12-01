@@ -44,7 +44,7 @@ export function vendedorPorCliente(j) {
 let CIDADES = null, PROM_CID = null;
 export function cidadesEmCache() {
   if (CIDADES) return CIDADES;
-  try { const t = localStorage.getItem("hbier-cidades-v1"); if (t) { CIDADES = JSON.parse(t); return CIDADES; } } catch (e) { /* sem cache */ }
+  try { const t = localStorage.getItem("hbier-cidades-v2"); if (t) { CIDADES = JSON.parse(t); return CIDADES; } } catch (e) { /* sem cache */ }
   return null;
 }
 export function carregarCidades(gasUrl) {
@@ -53,7 +53,7 @@ export function carregarCidades(gasUrl) {
   PROM_CID = fetch(gasUrl, { method: "POST", body: JSON.stringify({ action: "cidades", usuario: CRED.usuario, senha: CRED.senha }) }).then(r => r.json()).then(j => {
     if (!j || !j.ok) throw new Error((j && j.erro) || "Não foi possível carregar as cidades dos clientes.");
     CIDADES = j.cidades || {};
-    try { localStorage.setItem("hbier-cidades-v1", JSON.stringify(CIDADES)); } catch (e) { /* cota */ }
+    try { localStorage.setItem("hbier-cidades-v2", JSON.stringify(CIDADES)); } catch (e) { /* cota */ }
     return CIDADES;
   }).finally(() => { setTimeout(() => { PROM_CID = null; }, 60000); });
   return PROM_CID;

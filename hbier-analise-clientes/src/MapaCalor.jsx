@@ -19,6 +19,7 @@ export default function MapaCalor({ pontos, fmt, medidaRotulo = "Faturamento", a
   const [erro, setErro] = useState("");
   const [modo, setModo] = useState("calor");
   const [geo, setGeo] = useState(null);
+  const [geoB, setGeoB] = useState(null);
   const fmtRef = useRef(fmt); fmtRef.current = fmt; // o texto do tooltip não deve redesenhar o mapa a cada render
 
   // carrega leaflet + tabela de cidades uma vez
@@ -31,8 +32,9 @@ export default function MapaCalor({ pontos, fmt, medidaRotulo = "Faturamento", a
         const { HeatLayer } = await import("leaflet.heat"); // versão 1.0.1: exporta a classe (não usa L global)
         heatRef.current = HeatLayer;
         const g = (await import("./geoCidades.json")).default;
+        const gb = (await import("./geoBairros.json")).default;
         if (!vivo) return;
-        libsRef.current = L; setGeo(g); setPronto(true);
+        libsRef.current = L; setGeo(g); setGeoB(gb); setPronto(true);
       } catch (e) { if (vivo) setErro("Não foi possível carregar o mapa: " + (e.message || e)); }
     })();
     return () => { vivo = false; };
@@ -40,21 +42,24 @@ export default function MapaCalor({ pontos, fmt, medidaRotulo = "Faturamento", a
 
   // cidades com coordenada, somadas (cidade|UF)
   const { locais, semCoord, total } = useMemo(() => {
-    if (!geo) return { locais: [], semCoord: [], total: 0 };
+    if (!geo || !geoB) return { locais: [], semCoord: [], total: 0 };
     const mp = {};
     const sem = {};
     let tot = 0;
     for (const p of pontos || []) {
       if (!(p.valor > 0)) continue;
       tot += p.valor;
-      const k = norm(p.cidade) + "|" + norm(p.uf);
-      const c = geo[k];
+      // Santa Cruz: ponto por bairro quando o cliente tem bairro conhecido (aba pdv_bairro); senão, centro da cidade
+      const bairroN = norm(p.bairro);
+      const cb = bairroN && geoB && geoB[bairroN];
+      const k = cb ? "B|" + bairroN : norm(p.cidade) + "|" + norm(p.uf);
+      const c = cb || geo[k];
       if (!c) { const rot = (p.cidade || "(sem cidade)") + (p.uf ? "/" + p.uf : ""); sem[rot] = (sem[rot] || 0) + p.valor; continue; }
-      const o = mp[k] || (mp[k] = { k, cidade: p.cidade, uf: p.uf, lat: c[0], lng: c[1], valor: 0, clientes: 0 });
+      const o = mp[k] || (mp[k] = { k, cidade: cb ? p.bairro.charAt(0) + p.bairro.slice(1).toLowerCase() + " · " + p.cidade : p.cidade, uf: p.uf, lat: c[0], lng: c[1], valor: 0, clientes: 0 });
       o.valor += p.valor; o.clientes += p.clientes || 0;
     }
     return { locais: Object.values(mp).sort((a, b) => b.valor - a.valor), semCoord: Object.entries(sem).sort((a, b) => b[1] - a[1]), total: tot };
-  }, [geo, pontos]);
+  }, [geo, geoB, pontos]);
 
   // cria o mapa
   useEffect(() => {
@@ -118,16 +123,16 @@ export default function MapaCalor({ pontos, fmt, medidaRotulo = "Faturamento", a
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
         <button style={btn(modo === "calor")} onClick={() => setModo("calor")}>🔥 Calor</button>
         <button style={btn(modo === "bolhas")} onClick={() => setModo("bolhas")}>⚪ Bolhas</button>
-        <span style={{ color: CINZA, fontSize: 12 }}>{locais.length} cidades no mapa · quanto mais quente (vermelho), maior o {medidaRotulo.toLowerCase()}</span>
+        <span style={{ color: CINZA, fontSize: 12 }}>{locais.length} locais no mapa (bairros de Santa Cruz e demais cidades) · quanto mais quente (vermelho), maior o {medidaRotulo.toLowerCase()}</span>
       </div>
       {!pronto ? <div style={{ color: "#aaa", padding: 20 }}>Carregando mapa…</div> : !locais.length ? <div style={{ color: CINZA, padding: 12 }}>{vazio}</div> : null}
       <div ref={divRef} style={{ height: altura, width: "100%", borderRadius: 10, border: "1px solid #2E3831", overflow: "hidden", display: pronto && locais.length ? "block" : "none", background: "#0E1510" }} />
       {top.length > 0 && (
         <div style={{ marginTop: 12 }}>
-          <div style={{ color: "#fff", fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Maiores cidades</div>
+          <div style={{ color: "#fff", fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Maiores locais</div>
           <div style={{ overflow: "auto", maxHeight: 280 }}>
             <table style={{ borderCollapse: "collapse", width: "100%" }}>
-              <thead><tr>{["Cidade", "UF", medidaRotulo, "% do total", "Clientes"].map((h, i) => <th key={h} style={{ textAlign: i < 2 ? "left" : "right", padding: "6px 8px", color: OURO, fontSize: 11, textTransform: "uppercase", borderBottom: "1px solid #2E3831" }}>{h}</th>)}</tr></thead>
+              <thead><tr>{["Local", "UF", medidaRotulo, "% do total", "Clientes"].map((h, i) => <th key={h} style={{ textAlign: i < 2 ? "left" : "right", padding: "6px 8px", color: OURO, fontSize: 11, textTransform: "uppercase", borderBottom: "1px solid #2E3831" }}>{h}</th>)}</tr></thead>
               <tbody>
                 {top.map(o => (
                   <tr key={o.k}>

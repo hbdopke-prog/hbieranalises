@@ -1,8 +1,9 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v4.5
+ * Versão: v4.6
  *
+ * v4.6 - Mapas por bairro: aba "pdv_bairro" (nome_norm, bairro, cidade) liga o cliente do ERP ao bairro (Santa Cruz); cada cliente do Diário traz o bairro como 6º campo ([cod, nome, grupo, cidade, uf, bairro]).
  * v4.5 - Diário: cada cliente traz também cidade e UF ([cod, nome, grupo, cidade, uf]) para os mapas; POST action "cidades"
  *        (qualquer login válido) devolve só código -> cidade/UF, usado no mapa de Novos Clientes.
  *
@@ -248,19 +249,19 @@ function lerDiarioERP(ss) {
   // cache de 10 min em pedaços (o robô atualiza a cada 30 min); a 1ª leitura é lenta, as seguintes são rápidas
   const cache = CacheService.getScriptCache();
   try {
-    const n = Number(cache.get("diario5_n") || 0);
+    const n = Number(cache.get("diario6_n") || 0);
     if (n > 0) {
-      const chaves = []; for (let i = 0; i < n; i++) chaves.push("diario5_" + i);
+      const chaves = []; for (let i = 0; i < n; i++) chaves.push("diario6_" + i);
       const got = cache.getAll(chaves); let txtCache = "";
-      for (let i = 0; i < n; i++) { if (got["diario5_" + i] === undefined) { txtCache = ""; break; } txtCache += got["diario5_" + i]; }
+      for (let i = 0; i < n; i++) { if (got["diario6_" + i] === undefined) { txtCache = ""; break; } txtCache += got["diario6_" + i]; }
       if (txtCache) return JSON.parse(txtCache);
     }
   } catch (eC) {}
   const res = lerDiarioERP_(ss);
   try {
     const js = JSON.stringify(res), put = {}; let n2 = 0;
-    for (let p = 0; p < js.length; p += 30000) { put["diario5_" + n2] = js.substring(p, p + 30000); n2++; }
-    put["diario5_n"] = String(n2);
+    for (let p = 0; p < js.length; p += 30000) { put["diario6_" + n2] = js.substring(p, p + 30000); n2++; }
+    put["diario6_n"] = String(n2);
     cache.putAll(put, 600);
   } catch (eP) {}
   return res;
@@ -271,6 +272,12 @@ function lerDiarioERP_(ss) {
   const sh = ss.getSheetByName("ERP_faturamento");
   if (!sh || sh.getLastRow() < 2) return { ok: true, clientes: [], produtos: [], vendedores: [], linhas: [] };
   const cadastro = lerCadastroClientes(ss);
+  const bairroPorNome = {};
+  try {
+    const shB = ss.getSheetByName("pdv_bairro");
+    if (shB && shB.getLastRow() > 1) shB.getRange(2, 1, shB.getLastRow() - 1, 3).getValues().forEach(function (b) { const k = normNomeMeta_(b[0]); if (k && b[1]) bairroPorNome[k] = String(b[1]).trim().toUpperCase(); });
+  } catch (eB) {}
+  const normB = function (x) { return normNomeMeta_(x).replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim(); };
   const v = sh.getDataRange().getValues();
   const I = {};
   v[0].forEach(function (h, c) { I[String(h).trim().toLowerCase()] = c; });
@@ -290,7 +297,9 @@ function lerDiarioERP_(ss) {
       const info = cadastro[cod] || {};
       const fant = /[A-Za-z0-9À-ú]/.test(txt(r, "fantasia")) ? txt(r, "fantasia") : "";
       cliIdx[cod] = cli.length;
-      cli.push([cod, fant || info.nomeFantasia || txt(r, "cliente"), txt(r, "categoria") || info.grupo || "", txt(r, "cidade"), txt(r, "uf").toUpperCase()]);
+      const nomeC = fant || info.nomeFantasia || txt(r, "cliente");
+      const bairroC = bairroPorNome[normB(nomeC)] || bairroPorNome[normB(txt(r, "cliente"))] || "";
+      cli.push([cod, nomeC, txt(r, "categoria") || info.grupo || "", txt(r, "cidade"), txt(r, "uf").toUpperCase(), bairroC]);
     }
     const p = txt(r, "produto") || "(sem produto)";
     if (prodIdx[p] === undefined) { prodIdx[p] = prod.length; prod.push(p); }
@@ -834,7 +843,7 @@ function doPost(e) {
       if (!aC.ok) return jsonResponse(aC);
       const dC = lerDiarioERP(SpreadsheetApp.getActiveSpreadsheet());
       const mapaC = {};
-      (dC.clientes || []).forEach(function (c) { if (c[3]) mapaC[c[0]] = [c[3], c[4] || ""]; });
+      (dC.clientes || []).forEach(function (c) { if (c[3]) mapaC[c[0]] = [c[3], c[4] || "", c[5] || ""]; });
       return jsonResponse({ ok: true, cidades: mapaC });
     }
     if (corpo.action === "acessos") {
