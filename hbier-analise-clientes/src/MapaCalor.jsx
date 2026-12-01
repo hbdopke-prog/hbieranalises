@@ -61,7 +61,7 @@ export default function MapaCalor({ pontos, fmt, medidaRotulo = "Faturamento", a
     if (!pronto || !divRef.current || mapRef.current) return;
     const L = libsRef.current;
     const m = L.map(divRef.current, { scrollWheelZoom: false, zoomControl: true, worldCopyJump: false }).setView([-29.7, -52.4], 7);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { maxZoom: 14, attribution: "&copy; OpenStreetMap, &copy; CARTO" }).addTo(m);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "&copy; OpenStreetMap" }).addTo(m);
     mapRef.current = m;
     return () => { m.remove(); mapRef.current = null; camadaRef.current = null; };
   }, [pronto]);
@@ -76,7 +76,7 @@ export default function MapaCalor({ pontos, fmt, medidaRotulo = "Faturamento", a
     const grupo = L.layerGroup();
     if (modo === "calor") {
       const pts = locais.map(o => [o.lat, o.lng, Math.max(0.2, Math.sqrt(o.valor / max))]);
-      new heatRef.current(pts, { radius: 32, blur: 26, maxZoom: 9, max: 1, minOpacity: 0.35, gradient: { 0.2: VERDE, 0.5: OURO, 0.8: LARANJA, 1: VERMELHO } }).addTo(grupo);
+      new heatRef.current(pts, { radius: 30, blur: 24, maxZoom: 10, max: 1, minOpacity: 0.45, gradient: { 0.2: VERDE, 0.5: OURO, 0.8: LARANJA, 1: VERMELHO } }).addTo(grupo);
     }
     // bolhas: no modo "calor" ficam bem discretas só para dar o toque com o nome da cidade
     locais.forEach(o => {
