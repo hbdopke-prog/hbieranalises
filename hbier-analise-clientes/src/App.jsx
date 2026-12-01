@@ -22,7 +22,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.98";
+const APP_VERSION = "v10.99";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -3536,11 +3536,7 @@ function GlobalTab({ clima: modoClima = false } = {}) {
       {modoClima && (
         <Suspense fallback={<div style={{ color: "#aaa", padding: 12 }}>Carregando clima…</div>}>
           {statusClima && <div style={{ color: "#C99700", fontSize: 12, marginBottom: 8 }}>⚠ {statusClima}</div>}
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 12, background: "#15201A", border: "1px solid #333", borderRadius: 8, padding: "10px 14px" }}>
-            <span style={{ color: "#888", fontSize: 12 }}>Mês de referência (clima de cada ano):</span>
-            <MonthPicker periodosDisponiveis={rowsGlobais.map(r => r.chave)} valor={mesRefAno} onSelecionar={setMesRefAno} placeholder="Selecionar mês" />
-          </div>
-          <ClimaPorMes rows={rowsGlobais} mesRefAno={mesRefAno} clima={clima} fmtMoeda={fmtMoeda} fmtLitros={fmtLitros} Section={Section} corDoAno={corDoAno} />
+          <ClimaPorMes rows={rowsGlobais} mesRefAno={mesRefAno} setMesRefAno={setMesRefAno} clima={clima} fmtMoeda={fmtMoeda} fmtLitros={fmtLitros} Section={Section} corDoAno={corDoAno} />
           <CorrelacaoClima rows={rowsGlobais} clima={clima} emAndamentoChave={emAndamento ? emAndamento.chave : null} fmtMoeda={fmtMoeda} fmtLitros={fmtLitros} Section={Section} corDoAno={corDoAno} />
         </Suspense>
       )}

@@ -32,7 +32,7 @@ const corR = r => (Math.abs(r) < 0.4 ? CINZA : r > 0 ? VERDE : AZUL);
 function mesAnterior(chave) { const [a, m] = chave.split("-").map(Number); return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`; }
 
 // ---------- 1) Clima do mês de referência, em cada ano ----------
-export function ClimaPorMes({ rows, mesRefAno, clima, fmtMoeda, fmtLitros, Section, corDoAno }) {
+export function ClimaPorMes({ rows, mesRefAno, setMesRefAno, clima, fmtMoeda, fmtLitros, Section, corDoAno }) {
   const mes = mesRefAno ? Number(mesRefAno.slice(5)) : 0;
   const linhas = useMemo(() => {
     if (!mes) return [];
@@ -45,11 +45,24 @@ export function ClimaPorMes({ rows, mesRefAno, clima, fmtMoeda, fmtLitros, Secti
     });
   }, [rows, mes, clima]);
   if (!mes) return null;
+  const escolherMes = m => {
+    const anoRef = Number(mesRefAno.slice(0, 4));
+    const r = rows.find(x => x.mes === m && x.ano === anoRef) || [...rows].filter(x => x.mes === m).sort((a, b) => b.ano - a.ano)[0];
+    if (r && setMesRefAno) setMesRefAno(r.chave);
+  };
+  const temMes = m => rows.some(x => x.mes === m);
   const dados = linhas.map(l => ({ ano: String(l.ano), Litros: l.litros, "Temp. média": l.c ? l.c.tmed : null, "Chuva (mm)": l.c ? l.c.prec : null }));
   return (
     <Section title={`Clima de ${MESES[mes - 1]} em cada ano`} icon={<span>🌡️</span>}>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+        <span style={{ color: "#888", fontSize: 12, marginRight: 4 }}>Mês:</span>
+        {MESES.map((nome, i) => {
+          const on = i + 1 === mes, ok = temMes(i + 1);
+          return <button key={nome} disabled={!ok} onClick={() => escolherMes(i + 1)} style={{ background: on ? OURO : "transparent", color: on ? "#0E1510" : ok ? "#ddd" : "#555", border: `1px solid ${on ? OURO : "#444"}`, borderRadius: 16, padding: "5px 12px", fontSize: 12, cursor: ok ? "pointer" : "default", fontWeight: 700 }}>{nome.slice(0, 3)}</button>;
+        })}
+      </div>
       <div style={{ color: CINZA, fontSize: 12, marginBottom: 10 }}>
-        Santa Cruz do Sul · dados do Open-Meteo. Dia de calor = máxima de {LIMIAR_CALOR} °C ou mais. A variação é sempre contra o mesmo mês do ano anterior. Troque o mês de referência no seletor acima.
+        Santa Cruz do Sul · dados do Open-Meteo. Dia de calor = máxima de {LIMIAR_CALOR} °C ou mais. A variação é sempre contra o mesmo mês do ano anterior. Escolha o mês nos botões acima.
       </div>
       <div style={{ ...card, overflow: "auto", marginBottom: 14 }}>
         <table style={{ borderCollapse: "collapse", width: "100%" }}>
