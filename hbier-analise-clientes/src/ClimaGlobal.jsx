@@ -129,7 +129,10 @@ export function CorrelacaoClima({ rows, clima, emAndamentoChave, fmtMoeda, fmtLi
   const corrBruta = useMemo(() => VARS.map(v => ({ v, ...(pearson(base.map(r => v.get(r.c)), base.map(r => r.y)) || {}) })), [base]);
   const corrYoY = useMemo(() => VARS.map(v => {
     const xs = pares.map(p => v.id === "prec" ? (p.a.c.prec ? (p.r.c.prec / p.a.c.prec - 1) * 100 : 0) : v.get(p.r.c) - v.get(p.a.c));
-    const ys = pares.map(p => (p.r.y / p.a.y - 1) * 100);
+    // variação % sobre o ano anterior, descontando a variação média daquele ano (tira o crescimento geral da empresa)
+    const bruto = pares.map(p => (p.r.y / p.a.y - 1) * 100);
+    const mAno = {}; pares.forEach((p, i) => { (mAno[p.r.ano] = mAno[p.r.ano] || []).push(bruto[i]); });
+    const ys = pares.map((p, i) => bruto[i] - mAno[p.r.ano].reduce((s, x) => s + x, 0) / mAno[p.r.ano].length);
     return { v, ...(pearson(xs, ys) || {}), xs, ys };
   }), [pares]);
 
@@ -210,7 +213,7 @@ export function CorrelacaoClima({ rows, clima, emAndamentoChave, fmtMoeda, fmtLi
       </div>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 14 }}>
         {tabCorr(corrBruta, "Todos os meses (inclui a sazonalidade)", `${base.length} meses fechados com clima completo. r vai de -1 a +1: perto de ±1 é relação forte, perto de 0 é nenhuma.`)}
-        {tabCorr(corrYoY, "Mês contra o mesmo mês do ano anterior", `${pares.length} pares. Compara a diferença de clima com a variação de ${nomeMed.toLowerCase()}: tira a sazonalidade e o crescimento da empresa.`)}
+        {tabCorr(corrYoY, "Mês contra o mesmo mês do ano anterior", `${pares.length} pares. Compara a diferença de clima com a variação de ${nomeMed.toLowerCase()} (já descontado o crescimento médio de cada ano): tira a sazonalidade e o crescimento da empresa.`)}
       </div>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 14 }}>
         <div style={{ ...card, flex: "1 1 460px" }}>
