@@ -1,7 +1,10 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v4.4
+ * Versão: v4.5
+ *
+ * v4.5 - Diário: cada cliente traz também cidade e UF ([cod, nome, grupo, cidade, uf]) para os mapas; POST action "cidades"
+ *        (qualquer login válido) devolve só código -> cidade/UF, usado no mapa de Novos Clientes.
  *
  * v4.4 - Diário/Inteligência passam a exigir login (POST action "diario", só henrique); doGet?diario=1 fechado.
  *        Cada login grava uma linha na aba "acessos"; POST action "acessos" devolve o histórico (só henrique).
@@ -245,19 +248,19 @@ function lerDiarioERP(ss) {
   // cache de 10 min em pedaços (o robô atualiza a cada 30 min); a 1ª leitura é lenta, as seguintes são rápidas
   const cache = CacheService.getScriptCache();
   try {
-    const n = Number(cache.get("diario_n") || 0);
+    const n = Number(cache.get("diario5_n") || 0);
     if (n > 0) {
-      const chaves = []; for (let i = 0; i < n; i++) chaves.push("diario_" + i);
+      const chaves = []; for (let i = 0; i < n; i++) chaves.push("diario5_" + i);
       const got = cache.getAll(chaves); let txtCache = "";
-      for (let i = 0; i < n; i++) { if (got["diario_" + i] === undefined) { txtCache = ""; break; } txtCache += got["diario_" + i]; }
+      for (let i = 0; i < n; i++) { if (got["diario5_" + i] === undefined) { txtCache = ""; break; } txtCache += got["diario5_" + i]; }
       if (txtCache) return JSON.parse(txtCache);
     }
   } catch (eC) {}
   const res = lerDiarioERP_(ss);
   try {
     const js = JSON.stringify(res), put = {}; let n2 = 0;
-    for (let p = 0; p < js.length; p += 30000) { put["diario_" + n2] = js.substring(p, p + 30000); n2++; }
-    put["diario_n"] = String(n2);
+    for (let p = 0; p < js.length; p += 30000) { put["diario5_" + n2] = js.substring(p, p + 30000); n2++; }
+    put["diario5_n"] = String(n2);
     cache.putAll(put, 600);
   } catch (eP) {}
   return res;
@@ -287,7 +290,7 @@ function lerDiarioERP_(ss) {
       const info = cadastro[cod] || {};
       const fant = /[A-Za-z0-9À-ú]/.test(txt(r, "fantasia")) ? txt(r, "fantasia") : "";
       cliIdx[cod] = cli.length;
-      cli.push([cod, fant || info.nomeFantasia || txt(r, "cliente"), txt(r, "categoria") || info.grupo || ""]);
+      cli.push([cod, fant || info.nomeFantasia || txt(r, "cliente"), txt(r, "categoria") || info.grupo || "", txt(r, "cidade"), txt(r, "uf").toUpperCase()]);
     }
     const p = txt(r, "produto") || "(sem produto)";
     if (prodIdx[p] === undefined) { prodIdx[p] = prod.length; prod.push(p); }
@@ -825,6 +828,14 @@ function doPost(e) {
     if (corpo.action === "diario") {
       const aD = exigirDono_(corpo.usuario, corpo.senha);
       return jsonResponse(aD.ok ? lerDiarioERP(SpreadsheetApp.getActiveSpreadsheet()) : aD);
+    }
+    if (corpo.action === "cidades") {
+      const aC = autenticar(corpo.usuario, corpo.senha);
+      if (!aC.ok) return jsonResponse(aC);
+      const dC = lerDiarioERP(SpreadsheetApp.getActiveSpreadsheet());
+      const mapaC = {};
+      (dC.clientes || []).forEach(function (c) { if (c[3]) mapaC[c[0]] = [c[3], c[4] || ""]; });
+      return jsonResponse({ ok: true, cidades: mapaC });
     }
     if (corpo.action === "acessos") {
       return jsonResponse(lerAcessosRestrito(corpo.usuario, corpo.senha));

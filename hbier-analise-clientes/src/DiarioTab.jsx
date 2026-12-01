@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, lazy, Suspense } from "react";
 import { carregarDiario, diarioEmCache } from "./diarioData.js";
+const MapaCalor = lazy(() => import("./MapaCalor.jsx"));
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 
 /*
@@ -9,10 +10,10 @@ import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianG
 const OURO = "#C99700", VERDE = "#3FAE5F", VERMELHO = "#E10600";
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+// mesmas faixas de categoria da aba Global
 const FAMILIAS = [
-  { id: "1", nome: "Varejo" }, { id: "2", nome: "PDVs" }, { id: "3", nome: "HBier Go" },
-  { id: "4", nome: "PDVs Delivery" }, { id: "5", nome: "Consumidor final" },
-  { id: "6", nome: "Eventos próprios" }, { id: "O", nome: "Online" }, { id: "?", nome: "Sem grupo" },
+  { id: "c12", nome: "Categoria 1 e 2" }, { id: "c3", nome: "Categoria 3" }, { id: "c4", nome: "Categoria 4" },
+  { id: "c56", nome: "Categoria 5, 6 e Venda Online" }, { id: "?", nome: "Sem grupo" },
 ];
 const EMBAL = [{ id: "chope", nome: "🍺 Chope" }, { id: "pet", nome: "🧴 Pet" }, { id: "outros", nome: "📦 Outros" }];
 
@@ -24,9 +25,10 @@ const semAcento = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").
 function famDoGrupo(g) {
   const n = String(g || "").trim().toUpperCase();
   if (!n) return "?";
-  if (n.includes("ONLINE")) return "O";
-  const m = n.match(/^(\d)/);
-  return m && "123456".includes(m[1]) ? m[1] : "?";
+  if (n.includes("ONLINE")) return "c56";
+  const m = n.match(/^([1-6])(?![0-9])/);
+  if (!m) return "?";
+  return m[1] === "1" || m[1] === "2" ? "c12" : m[1] === "3" ? "c3" : m[1] === "4" ? "c4" : "c56";
 }
 function embalagem(p) { const n = String(p || "").toUpperCase(); return n.includes("CHOPE") ? "chope" : /\bPET\b/.test(n) ? "pet" : "outros"; }
 function litrosPorUnidade(nome) {
@@ -198,6 +200,33 @@ export default function DiarioTab({ gasUrl }) {
       d.valor += l[6]; d.litros += l[5]; d.ped += l[7]; d.vend.add(dados.vendedores[l[3]]);
       d.itens.push([dados.produtos[l[2]], l[4], l[5], l[6]]);
     }
+    // por categoria (mesma medida escolhida) e por cidade (para o mapa)
+    const faixas = {}, cidades = {}; let temCidade = false;
+    const medidaDe = l => (medida === "valor" ? l[6] : medida === "litros" ? l[5] : (meta.lpu[l[2]] ? l[5] / meta.lpu[l[2]] : 0));
+    for (const l of dados.linhas) {
+      if (l[0] < ini || l[0] > fim || !passa(l)) continue;
+      const fx = meta.fam[l[1]];
+      const o = faixas[fx] || (faixas[fx] = { v: 0, ant: 0, valor: 0, ped: 0, cli: new Set() });
+      o.v += medidaDe(l); o.valor += l[6]; o.ped += l[7]; o.cli.add(l[1]);
+      const c = dados.clientes[l[1]];
+      if (c[3]) {
+        temCidade = true;
+        const kc = c[3] + "|" + (c[4] || "");
+        const oc = cidades[kc] || (cidades[kc] = { cidade: c[3], uf: c[4] || "", valor: 0, cli: new Set() });
+        oc.valor += medidaDe(l); oc.cli.add(l[1]);
+      }
+    }
+    if (comparar) {
+      const i2 = deslocaAno(ini, agr), f2 = deslocaAno(fim, agr);
+      for (const l of dados.linhas) {
+        if (l[0] < i2 || l[0] > f2 || !passa(l)) continue;
+        const fx = meta.fam[l[1]];
+        const o = faixas[fx] || (faixas[fx] = { v: 0, ant: 0, valor: 0, ped: 0, cli: new Set() });
+        o.ant += medidaDe(l);
+      }
+    }
+    const porFaixa = FAMILIAS.filter(f => faixas[f.id]).map(f => ({ id: f.id, nome: f.nome, v: faixas[f.id].v, ant: faixas[f.id].ant, ped: faixas[f.id].ped, nCli: faixas[f.id].cli.size }));
+    const pontosMapa = Object.values(cidades).map(o => ({ cidade: o.cidade, uf: o.uf, valor: o.valor, clientes: o.cli.size }));
     const rank = Object.values(porCli).sort((a, b) => b.valor - a.valor);
     const det = Object.values(detalhe).sort((a, b) => (a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : b.valor - a.valor));
     const comValor = atual.filter(o => o.valor > 0);
@@ -208,7 +237,7 @@ export default function DiarioTab({ gasUrl }) {
     let valorAnt = null;
     if (comparar && ant.length) valorAnt = ant.reduce((s, o) => s + pick(o), 0);
     const total = medida === "valor" ? valor : medida === "litros" ? litros : un;
-    return { grafico, tabela: atual, rank, det, valor, litros, un, ped, nCli: Object.keys(cli).length, melhor, pior, pick, total, valorAnt };
+    return { grafico, tabela: atual, porFaixa, pontosMapa, temCidade, rank, det, valor, litros, un, ped, nCli: Object.keys(cli).length, melhor, pior, pick, total, valorAnt };
   }, [dados, ini, fim, agr, medida, comparar, passa, meta]);
 
   const unid = medida === "valor" ? "R$" : medida === "litros" ? "L" : "un";
@@ -331,6 +360,39 @@ export default function DiarioTab({ gasUrl }) {
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
+          </Secao>
+
+          <Secao titulo="Por categoria" sub="Mesmas faixas da aba Global, respeitando os filtros e o período escolhidos.">
+            <div style={{ overflow: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead><tr>{["Categoria", unid === "R$" ? "Valor" : unid === "L" ? "Litros" : "Unidades", "% do total", comparar ? "Δ vs ano anterior" : null, "Pedidos", "Clientes"].filter(Boolean).map((h, i) => <th key={h} style={{ textAlign: i === 0 ? "left" : "right", padding: "7px 8px", color: OURO, fontSize: 11, textTransform: "uppercase", borderBottom: "1px solid #2E3831" }}>{h}</th>)}</tr></thead>
+                <tbody>
+                  {calc.porFaixa.map(f => {
+                    const tot = calc.porFaixa.reduce((a, x) => a + x.v, 0) || 1;
+                    const d = comparar && f.ant > 0 ? f.v / f.ant - 1 : null;
+                    const td = { padding: "6px 8px", color: "#ddd", fontSize: 13, textAlign: "right", borderBottom: "1px solid #232D26" };
+                    return (
+                      <tr key={f.id}>
+                        <td style={{ ...td, textAlign: "left" }}>{f.nome}</td><td style={td}>{fmtMed(f.v)}</td><td style={td}>{fmtNum((f.v / tot) * 100, 1)}%</td>
+                        {comparar && <td style={{ ...td, color: d == null ? "#ddd" : d >= 0 ? VERDE : VERMELHO }}>{d == null ? "—" : fmtPct(d)}</td>}
+                        <td style={td}>{fmtNum(f.ped)}</td><td style={td}>{fmtNum(f.nCli)}</td>
+                      </tr>
+                    );
+                  })}
+                  {!calc.porFaixa.length && <tr><td colSpan={6} style={{ padding: 10, color: "#8a948d" }}>Sem vendas no período.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </Secao>
+
+          <Secao titulo="Onde estão as compras" sub="Por cidade do cliente, na mesma medida e filtros acima (período, categoria, embalagem, vendedor e clientes).">
+            {!calc.temCidade ? (
+              <div style={{ color: "#ffb4a8", fontSize: 13 }}>⚠️ Os dados ainda não trazem a cidade dos clientes. Publique o Code.gs v4.5 (nova versão da implantação) e recarregue.</div>
+            ) : (
+              <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando mapa…</div>}>
+                <MapaCalor pontos={calc.pontosMapa} fmt={fmtMed} medidaRotulo={medida === "valor" ? "Faturamento" : medida === "litros" ? "Litros" : "Unidades"} />
+              </Suspense>
+            )}
           </Secao>
 
           <Secao titulo={`Tabela · ${tituloAgr.toLowerCase()}`}>

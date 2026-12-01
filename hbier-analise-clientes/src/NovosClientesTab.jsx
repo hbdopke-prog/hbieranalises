@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { carregarDiario, diarioEmCache, vendedorPorCliente } from "./diarioData.js";
+import React, { useEffect, useMemo, useState, lazy, Suspense } from "react";
+import { carregarDiario, diarioEmCache, vendedorPorCliente, carregarCidades, cidadesEmCache } from "./diarioData.js";
+const MapaCalor = lazy(() => import("./MapaCalor.jsx"));
 import {
   ResponsiveContainer, ComposedChart, BarChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from "recharts";
@@ -73,6 +74,48 @@ async function baixarExcel(abas) {
     XLSX.utils.book_append_sheet(wb, ws, a.nome.slice(0, 31));
   });
   XLSX.writeFile(wb, `HBier_Novos_Clientes_${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
+
+// mapa dos clientes novos por cidade (calor pelo faturamento acumulado ou pelo nº de clientes)
+function MapaNovos({ novos, gasUrl }) {
+  const [cid, setCid] = useState(() => cidadesEmCache());
+  const [erro, setErro] = useState("");
+  const [medida, setMedida] = useState("fat");
+  useEffect(() => {
+    let vivo = true;
+    carregarCidades(gasUrl).then(c => { if (vivo) setCid(c); }).catch(e => { if (vivo && !cidadesEmCache()) setErro(String(e.message || e)); });
+    return () => { vivo = false; };
+  }, [gasUrl]);
+  const pontos = useMemo(() => {
+    if (!cid) return [];
+    const m = {};
+    novos.forEach(n => {
+      const c = cid[String(n.cod)]; if (!c) return;
+      const k = c[0] + "|" + c[1];
+      const o = m[k] || (m[k] = { cidade: c[0], uf: c[1], valor: 0, clientes: 0 });
+      o.clientes += 1; o.valor += medida === "fat" ? n.fatTotal : 1;
+    });
+    return Object.values(m);
+  }, [cid, novos, medida]);
+  const semCidade = cid ? novos.filter(n => !cid[String(n.cod)]).length : 0;
+  const fmt = useMemo(() => (medida === "fat" ? fmtMoeda : v => `${Number(v).toLocaleString("pt-BR")} novo${v > 1 ? "s" : ""}`), [medida]);
+  const pill = on => ({ background: on ? "#C99700" : "transparent", color: on ? "#0E1510" : "#bbb", border: `1px solid ${on ? "#C99700" : "#444"}`, borderRadius: 16, padding: "4px 12px", fontSize: 12, cursor: "pointer", fontWeight: 700 });
+  return (
+    <Secao titulo="Mapa dos clientes novos" sub="Cidade do cliente (cadastro do ERP). Calor pelo faturamento acumulado dos clientes novos do período, ou pelo número de cadastros novos.">
+      <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+        <button style={pill(medida === "fat")} onClick={() => setMedida("fat")}>Pelo faturamento</button>
+        <button style={pill(medida === "qtd")} onClick={() => setMedida("qtd")}>Pelo nº de clientes novos</button>
+      </div>
+      {erro ? <div style={{ color: "#ffb4a8", fontSize: 13 }}>⚠️ {/desconhecida/i.test(erro) ? "O Apps Script ainda não tem a localização dos clientes (Code.gs v4.5)." : erro}</div>
+        : !cid ? <div style={{ color: "#aaa", padding: 12 }}>Carregando localização dos clientes…</div>
+        : (
+          <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando mapa…</div>}>
+            <MapaCalor pontos={pontos} fmt={fmt} medidaRotulo={medida === "fat" ? "Faturamento" : "Clientes novos"} vazio="Nenhum cliente novo com cidade e venda neste filtro." />
+            {semCidade > 0 && <div style={{ color: "#8a948d", fontSize: 12, marginTop: 6 }}>{semCidade} cliente(s) novo(s) sem cidade conhecida (ainda não compraram, por isso o ERP não trouxe o endereço).</div>}
+          </Suspense>
+        )}
+    </Secao>
+  );
 }
 
 export default function NovosClientesTab({ contexto, chaveMesAtual, gasUrl }) {
@@ -347,6 +390,8 @@ export default function NovosClientesTab({ contexto, chaveMesAtual, gasUrl }) {
               );
             })()}
           </Secao>
+
+          <MapaNovos novos={novos} gasUrl={gasUrl} />
 
           <Secao titulo="Clientes novos, um a um" sub="Ordenados pelo faturamento acumulado. Situação: Ativo (comprou nos últimos 3 meses), Parou (já comprou, mas não nos últimos 3 meses) ou Sem compra (cadastro sem faturamento registrado).">
             <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
