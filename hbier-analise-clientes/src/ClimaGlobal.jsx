@@ -45,11 +45,11 @@ export function ClimaPorMes({ rows, mesRefAno, clima, fmtMoeda, fmtLitros, Secti
     });
   }, [rows, mes, clima]);
   if (!mes) return null;
-  const dados = linhas.map(l => ({ ano: String(l.ano), Litros: l.litros, "Temp. média": l.c ? l.c.tmed : null }));
+  const dados = linhas.map(l => ({ ano: String(l.ano), Litros: l.litros, "Temp. média": l.c ? l.c.tmed : null, "Chuva (mm)": l.c ? l.c.prec : null }));
   return (
     <Section title={`Clima de ${MESES[mes - 1]} em cada ano`} icon={<span>🌡️</span>}>
       <div style={{ color: CINZA, fontSize: 12, marginBottom: 10 }}>
-        Santa Cruz do Sul · dados do Open-Meteo. Dia de calor = máxima de {LIMIAR_CALOR} °C ou mais. A variação é sempre contra o mesmo mês do ano anterior. O mês de referência é o escolhido acima, em "Comparação Ano a Ano".
+        Santa Cruz do Sul · dados do Open-Meteo. Dia de calor = máxima de {LIMIAR_CALOR} °C ou mais. A variação é sempre contra o mesmo mês do ano anterior. Troque o mês de referência no seletor acima.
       </div>
       <div style={{ ...card, overflow: "auto", marginBottom: 14 }}>
         <table style={{ borderCollapse: "collapse", width: "100%" }}>
@@ -79,17 +79,19 @@ export function ClimaPorMes({ rows, mesRefAno, clima, fmtMoeda, fmtLitros, Secti
       </div>
       {dados.length > 0 && (
         <div style={card}>
-          <div style={{ color: "#fff", fontWeight: 700, fontSize: 13, marginBottom: 6 }}>{MESES[mes - 1]}: litros (barras) e temperatura média (linha) por ano</div>
+          <div style={{ color: "#fff", fontWeight: 700, fontSize: 13, marginBottom: 6 }}>{MESES[mes - 1]}: litros (barras), temperatura média (linha vermelha) e chuva (linha azul) por ano</div>
           <ResponsiveContainer width="100%" height={240}>
             <ComposedChart data={dados}>
               <CartesianGrid strokeDasharray="3 3" stroke="#333" />
               <XAxis dataKey="ano" tick={{ fill: "#fff", fontSize: 13 }} />
               <YAxis yAxisId="l" tick={{ fill: "#ccc", fontSize: 12 }} tickFormatter={v => `${(v / 1000).toFixed(1)}k L`} />
               <YAxis yAxisId="t" orientation="right" tick={{ fill: VERMELHO, fontSize: 12 }} tickFormatter={v => `${v}°`} domain={["auto", "auto"]} />
-              <Tooltip contentStyle={{ background: "#15201A", border: "1px solid #333" }} formatter={(v, n) => (n === "Litros" ? fmtLitros(v) : `${nf(v)} °C`)} />
+              <YAxis yAxisId="p" orientation="right" tick={{ fill: AZUL, fontSize: 12 }} tickFormatter={v => `${v} mm`} domain={[0, "auto"]} width={52} />
+              <Tooltip contentStyle={{ background: "#15201A", border: "1px solid #333" }} formatter={(v, n) => (n === "Litros" ? fmtLitros(v) : n === "Chuva (mm)" ? `${nf(v, 0)} mm` : `${nf(v)} °C`)} />
               <Legend />
               <Bar yAxisId="l" dataKey="Litros" fill={OURO} radius={[4, 4, 0, 0]} />
               <Line yAxisId="t" type="monotone" dataKey="Temp. média" stroke={VERMELHO} strokeWidth={2} dot={{ r: 4 }} />
+              <Line yAxisId="p" type="monotone" dataKey="Chuva (mm)" stroke={AZUL} strokeWidth={2} strokeDasharray="5 3" dot={{ r: 4 }} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>
@@ -148,7 +150,7 @@ export function CorrelacaoClima({ rows, clima, emAndamentoChave, fmtMoeda, fmtLi
     return [{ x: x0, y: a + b * x0 }, { x: x1, y: a + b * x1 }];
   }, [base, tmedBruta]);
 
-  const linha = useMemo(() => base.map(r => ({ mes: `${String(r.mes).padStart(2, "0")}/${String(r.ano).slice(2)}`, [medida === "litros" ? "Litros" : "Faturamento"]: r.y, "Temp. média": r.c.tmed })), [base, medida]);
+  const linha = useMemo(() => base.map(r => ({ mes: `${String(r.mes).padStart(2, "0")}/${String(r.ano).slice(2)}`, [medida === "litros" ? "Litros" : "Faturamento"]: r.y, "Temp. média": r.c.tmed, "Chuva (mm)": r.c.prec })), [base, medida]);
   const nomeMed = medida === "litros" ? "Litros" : "Faturamento";
 
   // faixas de temperatura média
@@ -249,17 +251,19 @@ export function CorrelacaoClima({ rows, clima, emAndamentoChave, fmtMoeda, fmtLi
         </div>
       </div>
       <div style={card}>
-        <div style={{ color: "#fff", fontWeight: 700, fontSize: 13, marginBottom: 6 }}>{nomeMed} (barras) e temperatura média (linha), mês a mês</div>
+        <div style={{ color: "#fff", fontWeight: 700, fontSize: 13, marginBottom: 6 }}>{nomeMed} (barras), temperatura média (linha vermelha) e chuva (linha azul), mês a mês</div>
         <ResponsiveContainer width="100%" height={300}>
           <ComposedChart data={linha}>
             <CartesianGrid strokeDasharray="3 3" stroke="#333" />
             <XAxis dataKey="mes" tick={{ fill: "#ccc", fontSize: 11 }} interval={2} />
             <YAxis yAxisId="l" tick={{ fill: "#ccc", fontSize: 12 }} tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
             <YAxis yAxisId="t" orientation="right" tick={{ fill: VERMELHO, fontSize: 12 }} tickFormatter={v => `${v}°`} domain={["auto", "auto"]} />
-            <Tooltip contentStyle={{ background: "#15201A", border: "1px solid #333" }} formatter={(v, n) => (n === "Temp. média" ? `${nf(v)} °C` : fmtV(v))} />
+            <YAxis yAxisId="p" orientation="right" tick={{ fill: AZUL, fontSize: 12 }} tickFormatter={v => `${v} mm`} domain={[0, "auto"]} width={52} />
+            <Tooltip contentStyle={{ background: "#15201A", border: "1px solid #333" }} formatter={(v, n) => (n === "Temp. média" ? `${nf(v)} °C` : n === "Chuva (mm)" ? `${nf(v, 0)} mm` : fmtV(v))} />
             <Legend />
             <Bar yAxisId="l" dataKey={nomeMed} fill={OURO} radius={[3, 3, 0, 0]} />
             <Line yAxisId="t" type="monotone" dataKey="Temp. média" stroke={VERMELHO} strokeWidth={2} dot={false} />
+            <Line yAxisId="p" type="monotone" dataKey="Chuva (mm)" stroke={AZUL} strokeWidth={2} strokeDasharray="5 3" dot={false} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>

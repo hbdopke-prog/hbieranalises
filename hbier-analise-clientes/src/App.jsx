@@ -22,7 +22,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.95";
+const APP_VERSION = "v10.98";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -402,8 +402,10 @@ function nomeComCrescimento(ano, variacaoPorAno) {
 
 // Tooltip customizado pro gráfico "12 meses x 1 linha por ano": mostra o valor de cada
 // ano naquele mês e o % vs o MESMO MÊS do ano anterior (não a média do ano inteiro).
-function TooltipPorAno({ active, label, payload, formatador }) {
+function TooltipPorAno({ active, label, payload, formatador, clima }) {
   if (!active || !payload || !payload.length) return null;
+  const mesNum = MESES.indexOf(label) + 1;
+  const nfc = (v, d = 1) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
   const porAno = {};
   payload.forEach(p => { porAno[Number(p.dataKey)] = p.value; });
   const anosOrdenados = Object.keys(porAno).map(Number).sort((a, b) => a - b);
@@ -424,6 +426,14 @@ function TooltipPorAno({ active, label, payload, formatador }) {
         return (
           <div key={ano} style={{ color: cor, fontSize: 13, fontWeight: 600, marginBottom: 2 }}>
             {ano}: {valor == null ? "-" : formatador(valor)}{sufixo}
+            {clima && mesNum > 0 && clima[`${ano}-${String(mesNum).padStart(2, "0")}`] && (() => {
+              const c = clima[`${ano}-${String(mesNum).padStart(2, "0")}`];
+              return (
+                <div style={{ color: "#b9c2bb", fontWeight: 400, fontSize: 11.5, marginTop: 1 }}>
+                  🌡️ máx {nfc(c.tmax)} °C · {c.calor} dias de calor · mín {nfc(c.tmin)} °C · média {nfc(c.tmed)} °C · chuva {nfc(c.prec / c.dias)} mm/dia ({nfc(c.prec, 0)} mm){c.dias < diasNoMes(`${ano}-${String(mesNum).padStart(2, "0")}`) ? " · mês parcial" : ""}
+                </div>
+              );
+            })()}
           </div>
         );
       })}
@@ -3431,6 +3441,7 @@ function GlobalTab({ clima: modoClima = false } = {}) {
         <button onClick={() => setFaixasSel(FAIXAS_CLIENTE_GLOBAL.map(f => f.id))} style={chipBtnStyle}>Marcar todos</button>
         {!todasFaixas && <span style={{ color: "#C99700", fontSize: 11 }}>⚠ filtro ativo — clientes sem categoria ficam de fora</span>}
       </div>
+      {!modoClima && (<>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 20 }}>
         <StatCard label="Faturamento (12 meses)" value={fmtMoeda(soma(ultimos12, "faturamento"))} icon={<TrendingUp size={14} />}
           badge={<BadgeTendencia variacao={variacaoFat12} formatador={fmtMoeda} periodoTexto="vs mesmos 12 meses ano passado" />} />
@@ -3449,6 +3460,7 @@ function GlobalTab({ clima: modoClima = false } = {}) {
       </div>
 
       <AvisoMesAndamento emAndamento={emAndamento} rowsFechados={rowsFechadas} />
+      </>)}
 
       <Section title="Evolução Mensal · Faturamento (por ano)" icon={<TrendingUp size={18} color="#025F1D" />}>
         <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 10, padding: "12px 8px 4px" }}>
@@ -3457,7 +3469,7 @@ function GlobalTab({ clima: modoClima = false } = {}) {
               <CartesianGrid strokeDasharray="3 3" stroke="#333" />
               <XAxis dataKey="mes" tick={{ fill: "#fff", fontSize: 13 }} />
               <YAxis tick={{ fill: "#ccc", fontSize: 13 }} tickFormatter={v => `R$${(v/1000).toFixed(0)}k`} />
-              <Tooltip content={<TooltipPorAno formatador={fmtMoeda} />} />
+              <Tooltip content={<TooltipPorAno formatador={fmtMoeda} clima={modoClima ? clima : null} />} />
               <Legend content={<LegendaBranca />} />
               {seriesFat.anos.map((ano, idx) => (
                 <Line key={ano} type="monotone" dataKey={ano} name={String(ano)} stroke={corDoAno(idx)} strokeWidth={2} dot={{ r: 2 }} connectNulls />
@@ -3474,7 +3486,7 @@ function GlobalTab({ clima: modoClima = false } = {}) {
               <CartesianGrid strokeDasharray="3 3" stroke="#333" />
               <XAxis dataKey="mes" tick={{ fill: "#fff", fontSize: 13 }} />
               <YAxis tick={{ fill: "#ccc", fontSize: 13 }} tickFormatter={v => `${(v/1000).toFixed(1)}k L`} />
-              <Tooltip content={<TooltipPorAno formatador={fmtLitros} />} />
+              <Tooltip content={<TooltipPorAno formatador={fmtLitros} clima={modoClima ? clima : null} />} />
               <Legend content={<LegendaBranca />} />
               {seriesLit.anos.map((ano, idx) => (
                 <Line key={ano} type="monotone" dataKey={ano} name={String(ano)} stroke={corDoAno(idx)} strokeWidth={2} dot={{ r: 2 }} connectNulls />
@@ -3484,6 +3496,7 @@ function GlobalTab({ clima: modoClima = false } = {}) {
         </div>
       </Section>
 
+      {!modoClima && (
       <Section title="Comparação Ano a Ano (Global)" icon={<Calendar size={18} color="#C99700" />}>
         <div style={{ background: "rgba(2,95,29,0.10)", border: "1px solid rgba(2,95,29,0.40)", borderRadius: 10, padding: 16 }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 16, background: "#15201A", border: "1px solid #333", borderRadius: 8, padding: 12 }}>
@@ -3518,10 +3531,15 @@ function GlobalTab({ clima: modoClima = false } = {}) {
           )}
         </div>
       </Section>
+      )}
 
       {modoClima && (
         <Suspense fallback={<div style={{ color: "#aaa", padding: 12 }}>Carregando clima…</div>}>
           {statusClima && <div style={{ color: "#C99700", fontSize: 12, marginBottom: 8 }}>⚠ {statusClima}</div>}
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 12, background: "#15201A", border: "1px solid #333", borderRadius: 8, padding: "10px 14px" }}>
+            <span style={{ color: "#888", fontSize: 12 }}>Mês de referência (clima de cada ano):</span>
+            <MonthPicker periodosDisponiveis={rowsGlobais.map(r => r.chave)} valor={mesRefAno} onSelecionar={setMesRefAno} placeholder="Selecionar mês" />
+          </div>
           <ClimaPorMes rows={rowsGlobais} mesRefAno={mesRefAno} clima={clima} fmtMoeda={fmtMoeda} fmtLitros={fmtLitros} Section={Section} corDoAno={corDoAno} />
           <CorrelacaoClima rows={rowsGlobais} clima={clima} emAndamentoChave={emAndamento ? emAndamento.chave : null} fmtMoeda={fmtMoeda} fmtLitros={fmtLitros} Section={Section} corDoAno={corDoAno} />
         </Suspense>
@@ -3545,6 +3563,7 @@ function GlobalTab({ clima: modoClima = false } = {}) {
         </Section>
       )}
 
+      {!modoClima && (
       <Section title="Faturamento e Litros por Grupo (pizza)" icon={<Layers size={18} color="#C99700" />}>
         <div style={{ background: "#15201A", border: "1px solid #333", borderRadius: 8, padding: 12, marginBottom: 16 }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
@@ -3610,6 +3629,7 @@ function GlobalTab({ clima: modoClima = false } = {}) {
           </div>
         )}
       </Section>
+      )}
 
       {fatPorGrupo.length > 0 && (
         <Section title="Faturamento por Grupo (últimos 12 meses)" icon={<Layers size={18} color="#C99700" />}>
