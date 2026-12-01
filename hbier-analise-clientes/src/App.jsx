@@ -21,7 +21,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.87";
+const APP_VERSION = "v10.88";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -8148,6 +8148,27 @@ export default function App() {
   const [logado, setLogado] = useState(false);
   const [usuario, setUsuario] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
+  // atualizador automático: consulta /version.json; se houver versão nova, avisa, sai da sessão e recarrega
+  const [novaVersao, setNovaVersao] = useState("");
+  useEffect(() => {
+    let parar = false;
+    const checar = () => {
+      fetch(`/version.json?t=${Date.now()}`, { cache: "no-store" })
+        .then(r => (r.ok ? r.json() : null))
+        .then(j => { if (!parar && j && j.versao && j.versao !== APP_VERSION) setNovaVersao(j.versao); })
+        .catch(() => { /* offline: tenta de novo depois */ });
+    };
+    const id = setInterval(checar, 60000);
+    const aoVoltar = () => { if (document.visibilityState === "visible") checar(); };
+    document.addEventListener("visibilitychange", aoVoltar);
+    checar();
+    return () => { parar = true; clearInterval(id); document.removeEventListener("visibilitychange", aoVoltar); };
+  }, []);
+  useEffect(() => {
+    if (!novaVersao) return;
+    const t = setTimeout(() => { limparDiario(); window.location.reload(); }, 5000); // a sessão fica só em memória: recarregar = sair
+    return () => clearTimeout(t);
+  }, [novaVersao]);
   const [loginDigitado, setLoginDigitado] = useState("");
   const [senhaLogin, setSenhaLogin] = useState(""); // só em memória; usada para pedir as metas ao Apps Script
   const veMetas = loginDigitado === "henrique"; // aba Metas: só o henrique
@@ -8216,6 +8237,11 @@ export default function App() {
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       `}</style>
 
+      {novaVersao && (
+        <div style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 99999, background: "#C99700", color: "#0E1510", padding: "12px 16px", textAlign: "center", fontWeight: 700, fontSize: 14 }}>
+          Nova versão {novaVersao} no ar. Atualizando e saindo da sessão em instantes — entre de novo em seguida.
+        </div>
+      )}
       {!logado && <LoginScreen onLogin={(u, admin, loginDigitado, senhaDigitada) => { setSenhaLogin(senhaDigitada || ""); definirCredenciais(String(loginDigitado || "").trim().toLowerCase(), senhaDigitada || ""); setUsuario(u); setIsAdmin(admin); setLoginDigitado(String(loginDigitado || "").trim().toLowerCase()); setLogado(true); }} />}
 
       {logado && (
