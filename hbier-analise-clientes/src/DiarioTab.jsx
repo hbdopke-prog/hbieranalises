@@ -253,13 +253,15 @@ export default function DiarioTab({ gasUrl }) {
       setIni(dia); setFim(dia); setAgr("dia"); return;
     }
     const f = dados.ate || fim; let i;
-    if (tipo === "30") i = addDias(f, -29);
+    if (tipo === "semana") { const dt = new Date(f + "T12:00:00"); const dow = (dt.getDay() + 6) % 7; i = addDias(f, -dow); } // segunda-feira da semana de f
+    else if (tipo === "15") i = addDias(f, -14);
+    else if (tipo === "30") i = addDias(f, -29);
     else if (tipo === "90") i = addDias(f, -83);
     else if (tipo === "mes") i = `${f.slice(0, 7)}-01`;
     else if (tipo === "ano") i = `${f.slice(0, 4)}-01-01`;
     else i = meta.min;
     setIni(i); setFim(f);
-    if (tipo === "30" && agr === "mes") setAgr("dia");
+    if ((tipo === "30" || tipo === "15" || tipo === "semana") && (agr === "mes" || (tipo !== "30" && agr === "semana"))) setAgr("dia");
   }
   const alterna = (lista, setLista, id) => setLista(lista.includes(id) ? lista.filter(x => x !== id) : [...lista, id]);
 
@@ -299,7 +301,7 @@ export default function DiarioTab({ gasUrl }) {
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
           <span style={{ color: "#8a948d", fontSize: 12 }}>De</span><input type="date" style={inp} value={ini} min={meta.min} onChange={e => setIni(e.target.value)} />
           <span style={{ color: "#8a948d", fontSize: 12 }}>até</span><input type="date" style={inp} value={fim} min={ini} onChange={e => setFim(e.target.value)} />
-          {[["hoje", "Hoje"], ["ontem", "Ontem"], ["30", "30 dias"], ["90", "12 semanas"], ["mes", "Mês atual"], ["ano", "Ano atual"], ["tudo", "Tudo"]].map(([id, n]) => <button key={id} style={{ ...btn, fontSize: 11, padding: "4px 10px" }} onClick={() => atalho(id)}>{n}</button>)}
+          {[["hoje", "Hoje"], ["ontem", "Ontem"], ["semana", "Semana atual"], ["15", "Últimos 15 dias"], ["30", "Últimos 30 dias"], ["90", "12 semanas"], ["mes", "Mês atual"], ["ano", "Ano atual"], ["tudo", "Tudo"]].map(([id, n]) => <button key={id} style={{ ...btn, fontSize: 11, padding: "4px 10px" }} onClick={() => atalho(id)}>{n}</button>)}
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 10 }}>
           <span style={{ color: "#8a948d", fontSize: 12, marginRight: 4 }}>Grupo</span>

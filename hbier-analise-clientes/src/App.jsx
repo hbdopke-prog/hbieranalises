@@ -1,4 +1,5 @@
 import { definirCredenciais, limparDiario } from "./diarioData.js";
+import { useClima } from "./climaData.js";
 import React, { useState, useMemo, useEffect, useRef, createContext, useContext, lazy, Suspense } from "react";
 import { INSUMOS } from "./insumosData";
 import {
@@ -21,12 +22,14 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.93";
+const APP_VERSION = "v10.94";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
 const DiarioTab = lazy(() => import("./DiarioTab.jsx"));
 const InteligenciaTab = lazy(() => import("./InteligenciaTab.jsx"));
+const ClimaPorMes = lazy(() => import("./ClimaGlobal.jsx").then(m => ({ default: m.ClimaPorMes })));
+const CorrelacaoClima = lazy(() => import("./ClimaGlobal.jsx").then(m => ({ default: m.CorrelacaoClima })));
 const MetasTab = lazy(() => import("./MetasTab.jsx")); // aba Metas só é baixada quando o henrique abre
 
 const MESES = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
@@ -3168,7 +3171,8 @@ function DashboardTab() {
   );
 }
 
-function GlobalTab() {
+function GlobalTab({ clima: modoClima = false } = {}) {
+  const { clima, status: statusClima } = useClima(modoClima);
   const { dados, nomes: nomesTodos, periodos, grupos: gruposTodos, clientesPorGrupo, dataCriacaoDoCliente } = useData();
 
   // seletor de categoria: começa com tudo marcado; clientes sem categoria só entram com todas marcadas
@@ -3363,7 +3367,7 @@ function GlobalTab() {
   return (
     <div>
       <div className="no-print" style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 12 }}>
-        <BotaoExcel nomeAba="Global" gerar={() => {
+        <BotaoExcel nomeAba={modoClima ? "Global Climática" : "Global"} gerar={() => {
           const resumo = [["Indicador", "Valor", "Var. vs ano anterior (%)"],
             ["Faturamento (12 meses) (R$)", nx(soma(ultimos12, "faturamento")), pctX(variacaoFat12)],
             ["Litros (12 meses)", nx(soma(ultimos12, "litros")), pctX(variacaoLit12)],
@@ -3407,7 +3411,9 @@ function GlobalTab() {
           const porGrupo = [[`Período: ${inicioPizza ? labelMes(inicioPizza) : ""} a ${fimPizza ? labelMes(fimPizza) : ""}`], [],
             ["Grupo", "Faturamento (R$)", "Litros", "% do faturamento", "% dos litros"],
             ...dadosPizza.map(d => [d.grupo, nx(d.fat), nx(d.lit), totalFatPizza ? nx(d.fat / totalFatPizza * 100) : "", totalLitPizza ? nx(d.lit / totalLitPizza * 100) : ""])];
-          return [{ nome: "Resumo 12 meses", linhas: resumo }, { nome: "Anual", linhas: anual }, { nome: "Trimestres", linhas: tri },
+          const abaClima = modoClima ? [{ nome: "Clima x vendas", linhas: [["Mês", "Temp. máx. (°C)", "Dias de calor (>=30 °C)", "Temp. mín. (°C)", "Temp. média (°C)", "Chuva total (mm)", "Chuva média/dia (mm)", "Dias de chuva", "Faturamento (R$)", "Litros"],
+            ...rowsGlobais.filter(r => clima[r.chave]).map(r => { const c = clima[r.chave]; return [labelMes(r.chave) + (c.dias < diasNoMes(r.chave) ? " (parcial)" : ""), c.tmax, c.calor, c.tmin, c.tmed, c.prec, c.dias ? Math.round(c.prec / c.dias * 10) / 10 : "", c.chuvaD, nx(r.faturamento), nx(r.litros)]; })] }] : [];
+          return [...abaClima, { nome: "Resumo 12 meses", linhas: resumo }, { nome: "Anual", linhas: anual }, { nome: "Trimestres", linhas: tri },
             { nome: "Comparação ano a ano", linhas: comp }, { nome: "Comparação mês a mês", linhas: compMes },
             { nome: "Evolução mensal - Fat.", linhas: evol(seriesFat) }, { nome: "Evolução mensal - Litros", linhas: evol(seriesLit) },
             { nome: "Por grupo", linhas: porGrupo }];
@@ -3512,6 +3518,14 @@ function GlobalTab() {
           )}
         </div>
       </Section>
+
+      {modoClima && (
+        <Suspense fallback={<div style={{ color: "#aaa", padding: 12 }}>Carregando clima…</div>}>
+          {statusClima && <div style={{ color: "#C99700", fontSize: 12, marginBottom: 8 }}>⚠ {statusClima}</div>}
+          <ClimaPorMes rows={rowsGlobais} mesRefAno={mesRefAno} clima={clima} fmtMoeda={fmtMoeda} fmtLitros={fmtLitros} Section={Section} corDoAno={corDoAno} />
+          <CorrelacaoClima rows={rowsGlobais} clima={clima} emAndamentoChave={emAndamento ? emAndamento.chave : null} fmtMoeda={fmtMoeda} fmtLitros={fmtLitros} Section={Section} corDoAno={corDoAno} />
+        </Suspense>
+      )}
 
       {mediasPorAno.length > 0 && (
         <Section title="Faturamento e Litros por Ano (Global)" icon={<Calendar size={18} color="#C99700" />}>
@@ -8322,6 +8336,11 @@ export default function App() {
                     <Globe size={14} /> Global
                   </button>
                 )}
+                {isAdmin && (
+                  <button onClick={() => setTab("globalclima")} style={tabStyle(tab === "globalclima")}>
+                    <Globe size={14} /> Global/Climática
+                  </button>
+                )}
                 {veMetas && (
                   <button onClick={() => setTab("metas")} style={tabStyle(tab === "metas")}>
                     <Target size={14} /> Metas
@@ -8340,6 +8359,7 @@ export default function App() {
               {tab === "estoque" && <EstoqueTab />}
               {tab === "projecao" && <ProjecaoVendasTab />}
               {tab === "global" && isAdmin && <GlobalTab />}
+              {tab === "globalclima" && isAdmin && <GlobalTab clima />}
               {tab === "novos" && (
                 <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}>
                   <NovosClientesTab contexto={contexto} chaveMesAtual={chaveMesAtualReal()} gasUrl={GAS_URL} />
