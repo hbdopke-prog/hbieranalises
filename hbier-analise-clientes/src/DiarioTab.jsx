@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState, lazy, Suspense } from "react";
 import { carregarDiario, diarioEmCache } from "./diarioData.js";
+import { carregarClimaDiario, climaDiarioEmCache, resumoClima } from "./climaData.js";
 const MapaCalor = lazy(() => import("./MapaCalor.jsx"));
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 
@@ -7,6 +8,41 @@ import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianG
   Aba DIÁRIO / SEMANAL — vendas por dia, semana ou mês direto do ERP (saídas, valor cobrado), com busca por cliente.
   Fonte: doGet?diario=1 (Code.gs v4.1). Semana = ISO (segunda a domingo), numerada como no ERP (ex.: 36/2026).
 */
+const fmtN = (v, d = 1) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+function fimDoBucket(ch, agr) { if (agr === "dia") return ch; if (agr === "semana") return addDias(ch, 6); const [a, m] = ch.split("-").map(Number); return `${ch}-${String(new Date(a, m, 0).getDate()).padStart(2, "0")}`; }
+function iniDoBucket(ch, agr) { return agr === "mes" ? `${ch}-01` : ch; }
+function LinhaClima({ clima, chave, agr }) {
+  if (!clima || !chave) return null;
+  const r = resumoClima(clima, iniDoBucket(chave, agr), fimDoBucket(chave, agr));
+  if (!r) return <div style={{ color: "#8a948d", fontSize: 11.5 }}>🌡️ sem dados de clima neste período</div>;
+  const parcial = r.n < r.total;
+  return (
+    <div style={{ color: "#b9c2bb", fontSize: 11.5, marginTop: 1 }}>
+      🌡️ máx {fmtN(r.tmax)} °C · mín {fmtN(r.tmin)} °C · média {fmtN(r.tmed)} °C
+      {agr !== "dia" && <> · {r.calor} dia{r.calor === 1 ? "" : "s"} de calor</>}
+      {" "}· chuva {agr === "dia" ? `${fmtN(r.prec)} mm` : `${fmtN(r.prec, 0)} mm (${fmtN(r.prec / r.n)} mm/dia · ${r.chuvaD} dia${r.chuvaD === 1 ? "" : "s"} de chuva)`}
+      {parcial ? ` · ${r.n} de ${r.total} dias` : ""}
+    </div>
+  );
+}
+function TooltipDiario({ active, payload, label, fmtMed, comparar, agr, clima }) {
+  if (!active || !payload || !payload.length) return null;
+  const row = payload[0].payload || {};
+  return (
+    <div style={{ background: "#0E1510", border: "1px solid #2E3831", color: "#fff", borderRadius: 6, padding: "8px 12px", fontSize: 13, maxWidth: 520 }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>{label}{row.rotAnt && comparar ? ` (ano ant.: ${row.rotAnt})` : ""}</div>
+      {payload.map(p => {
+        const ant = p.dataKey === "ant";
+        return (
+          <div key={p.dataKey} style={{ marginBottom: 3 }}>
+            <div style={{ color: p.color || p.stroke || p.fill || "#fff", fontWeight: 600 }}>{p.name}: {p.value == null ? "—" : fmtMed(p.value)}</div>
+            {clima && <LinhaClima clima={clima} chave={ant ? row.chaveAnt : row.chave} agr={agr} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 const OURO = "#C99700", VERDE = "#3FAE5F", VERMELHO = "#E10600";
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
@@ -121,6 +157,15 @@ export default function DiarioTab({ gasUrl }) {
   const [clientesSel, setClientesSel] = useState([]); // índices
   const [busca, setBusca] = useState("");
   const [comparar, setComparar] = useState(true);
+  const [mostraClima, setMostraClima] = useState(false);
+  const [climaDia, setClimaDia] = useState(() => climaDiarioEmCache());
+  const [erroClima, setErroClima] = useState("");
+  useEffect(() => {
+    if (!mostraClima || climaDia) return;
+    let vivo = true;
+    carregarClimaDiario().then(d => { if (vivo) { setClimaDia(d); setErroClima(""); } }).catch(() => { if (vivo) setErroClima("Não foi possível buscar o clima agora (Open-Meteo)."); });
+    return () => { vivo = false; };
+  }, [mostraClima, climaDia]);
 
   useEffect(() => {
     let vivo = true;
@@ -186,7 +231,7 @@ export default function DiarioTab({ gasUrl }) {
     const atual = serie(ini, fim);
     const ant = comparar ? serie(deslocaAno(ini, agr), deslocaAno(fim, agr)) : [];
     const pick = o => (medida === "valor" ? o.valor : medida === "litros" ? o.litros : o.un);
-    const grafico = atual.map((o, k) => ({ ...o, v: pick(o), ant: ant[k] ? pick(ant[k]) : null, rotAnt: ant[k] ? ant[k].rotulo : "" }));
+    const grafico = atual.map((o, k) => ({ ...o, v: pick(o), ant: ant[k] ? pick(ant[k]) : null, rotAnt: ant[k] ? ant[k].rotulo : "", chaveAnt: ant[k] ? ant[k].chave : null }));
     // totais do período (clientes distintos de verdade)
     const cli = {}; let valor = 0, litros = 0, un = 0, ped = 0; const porCli = {}; const detalhe = {};
     for (const l of dados.linhas) {
@@ -297,6 +342,10 @@ export default function DiarioTab({ gasUrl }) {
           <label style={{ color: "#ddd", fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
             <input type="checkbox" checked={comparar} onChange={e => setComparar(e.target.checked)} /> Comparar com o ano anterior
           </label>
+          <label style={{ color: "#ddd", fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }} title="Mostra o clima de Santa Cruz do Sul no dia ou na semana ao passar o mouse nos gráficos">
+            <input type="checkbox" checked={mostraClima} onChange={e => setMostraClima(e.target.checked)} /> 🌡️ Clima no gráfico{mostraClima && !climaDia && !erroClima ? " (carregando…)" : ""}
+          </label>
+          {erroClima && <span style={{ color: "#ffb4a8", fontSize: 12 }}>⚠️ {erroClima}</span>}
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
           <span style={{ color: "#8a948d", fontSize: 12 }}>De</span><input type="date" style={inp} value={ini} min={meta.min} onChange={e => setIni(e.target.value)} />
@@ -355,7 +404,7 @@ export default function DiarioTab({ gasUrl }) {
                   <CartesianGrid stroke="#2E3831" strokeDasharray="3 3" />
                   <XAxis dataKey="rotulo" stroke="#8a948d" tick={{ fontSize: 11 }} interval="preserveStartEnd" minTickGap={14} />
                   <YAxis stroke="#8a948d" tick={{ fontSize: 11 }} tickFormatter={fmtEixo} width={64} />
-                  <Tooltip contentStyle={{ background: "#0E1510", border: "1px solid #2E3831", color: "#fff" }} formatter={(v, n) => [v == null ? "—" : fmtMed(v), n]} labelFormatter={(l, p) => (p && p[0] ? `${l}${p[0].payload.rotAnt && comparar ? ` (ano ant.: ${p[0].payload.rotAnt})` : ""}` : l)} />
+                  <Tooltip content={<TooltipDiario fmtMed={fmtMed} comparar={comparar} agr={agr} clima={mostraClima ? climaDia : null} />} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Bar dataKey="v" name="Período" fill={VERDE} radius={[3, 3, 0, 0]} />
                   {comparar && <Line dataKey="ant" name="Ano anterior" stroke={OURO} strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls />}
