@@ -21,7 +21,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v10.88";
+const APP_VERSION = "v10.89";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -8164,11 +8164,7 @@ export default function App() {
     checar();
     return () => { parar = true; clearInterval(id); document.removeEventListener("visibilitychange", aoVoltar); };
   }, []);
-  useEffect(() => {
-    if (!novaVersao) return;
-    const t = setTimeout(() => { limparDiario(); window.location.reload(); }, 5000); // a sessão fica só em memória: recarregar = sair
-    return () => clearTimeout(t);
-  }, [novaVersao]);
+  const atualizarAgora = () => { limparDiario(); window.location.reload(); }; // sessão só em memória: recarregar = sair
   const [loginDigitado, setLoginDigitado] = useState("");
   const [senhaLogin, setSenhaLogin] = useState(""); // só em memória; usada para pedir as metas ao Apps Script
   const veMetas = loginDigitado === "henrique"; // aba Metas: só o henrique
@@ -8238,8 +8234,9 @@ export default function App() {
       `}</style>
 
       {novaVersao && (
-        <div style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 99999, background: "#C99700", color: "#0E1510", padding: "12px 16px", textAlign: "center", fontWeight: 700, fontSize: 14 }}>
-          Nova versão {novaVersao} no ar. Atualizando e saindo da sessão em instantes — entre de novo em seguida.
+        <div style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 99999, background: "#C99700", color: "#0E1510", padding: "10px 16px", display: "flex", justifyContent: "center", alignItems: "center", gap: 14, flexWrap: "wrap", fontWeight: 700, fontSize: 14, boxShadow: "0 2px 8px rgba(0,0,0,0.4)" }}>
+          <span>Nova versão {novaVersao} no ar. Ao atualizar, você sai da sessão e precisa entrar de novo.</span>
+          <button onClick={atualizarAgora} style={{ background: "#0E1510", color: "#C99700", border: "none", borderRadius: 6, padding: "6px 14px", fontWeight: 800, fontSize: 13, cursor: "pointer" }}>Atualizar agora</button>
         </div>
       )}
       {!logado && <LoginScreen onLogin={(u, admin, loginDigitado, senhaDigitada) => { setSenhaLogin(senhaDigitada || ""); definirCredenciais(String(loginDigitado || "").trim().toLowerCase(), senhaDigitada || ""); setUsuario(u); setIsAdmin(admin); setLoginDigitado(String(loginDigitado || "").trim().toLowerCase()); setLogado(true); }} />}
