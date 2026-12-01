@@ -70,21 +70,25 @@ export default function MapaCalor({ pontos, fmt, medidaRotulo = "Faturamento", a
   useEffect(() => {
     const m = mapRef.current, L = libsRef.current;
     if (!pronto || !m || !L) return;
+    if (camadaRef.limpa) { camadaRef.limpa(); camadaRef.limpa = null; }
     if (camadaRef.current) { m.removeLayer(camadaRef.current); camadaRef.current = null; }
     if (!locais.length) return;
     const max = locais[0].valor;
     const grupo = L.layerGroup();
+    let heat = null;
     if (modo === "calor") {
       const pts = locais.map(o => [o.lat, o.lng, Math.max(0.2, Math.sqrt(o.valor / max))]);
-      new heatRef.current(pts, { radius: 30, blur: 24, maxZoom: 10, max: 1, minOpacity: 0.45, gradient: { 0.2: VERDE, 0.5: OURO, 0.8: LARANJA, 1: VERMELHO } }).addTo(grupo);
+      heat = new heatRef.current(pts, { radius: 30, blur: 24, maxZoom: 10, max: 1, minOpacity: 0.45, gradient: { 0.2: VERDE, 0.5: OURO, 0.8: LARANJA, 1: VERMELHO } });
+      heat.addTo(grupo);
     }
+    const marcas = [];
     // bolhas: no modo "calor" ficam bem discretas só para dar o toque com o nome da cidade
     locais.forEach(o => {
       const t = Math.sqrt(o.valor / max);
       const r = modo === "bolhas" ? 5 + 22 * t : 4;
-      L.circleMarker([o.lat, o.lng], { radius: r, color: modo === "bolhas" ? corEscala(t) : "#ffffff", weight: modo === "bolhas" ? 1 : 0.6, fillColor: corEscala(t), fillOpacity: modo === "bolhas" ? 0.55 : 0.9 })
-        .bindTooltip(`<b>${o.cidade}${o.uf ? "/" + o.uf : ""}</b><br>${medidaRotulo}: ${fmtRef.current(o.valor)}${o.clientes ? `<br>${fmtNum(o.clientes)} cliente${o.clientes > 1 ? "s" : ""}` : ""}<br>${((o.valor / total) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do total`)
-        .addTo(grupo);
+      const mk = L.circleMarker([o.lat, o.lng], { radius: r, color: modo === "bolhas" ? corEscala(t) : "#ffffff", weight: modo === "bolhas" ? 1 : 0.6, fillColor: corEscala(t), fillOpacity: modo === "bolhas" ? 0.55 : 0.9 })
+        .bindTooltip(`<b>${o.cidade}${o.uf ? "/" + o.uf : ""}</b><br>${medidaRotulo}: ${fmtRef.current(o.valor)}${o.clientes ? `<br>${fmtNum(o.clientes)} cliente${o.clientes > 1 ? "s" : ""}` : ""}<br>${((o.valor / total) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do total`);
+      mk.addTo(grupo); marcas.push([mk, r]);
     });
     grupo.addTo(m);
     camadaRef.current = grupo;
@@ -93,6 +97,16 @@ export default function MapaCalor({ pontos, fmt, medidaRotulo = "Faturamento", a
     for (const o of locais) { principais.push([o.lat, o.lng]); ac += o.valor; if (ac / total >= 0.95) break; }
     if (principais.length === 1) m.setView(principais[0], 9); else m.fitBounds(principais, { padding: [30, 30], maxZoom: 10 });
     setTimeout(() => m.invalidateSize(), 50);
+    // ao dar zoom, bolhas e manchas de calor crescem junto (referência: zoom do enquadramento inicial)
+    let z0 = m.getZoom();
+    const ajusta = () => {
+      if (z0 === null) z0 = m.getZoom();
+      const f = Math.min(8, Math.max(0.6, Math.pow(1.6, m.getZoom() - z0)));
+      marcas.forEach(([mk, r]) => mk.setRadius(r * f));
+      if (heat) heat.setOptions({ radius: 30 * f, blur: 24 * f });
+    };
+    m.on("zoomend", ajusta);
+    camadaRef.limpa = () => m.off("zoomend", ajusta);
   }, [pronto, locais, modo, medidaRotulo, total]);
 
   const btn = on => ({ background: on ? OURO : "transparent", color: on ? "#0E1510" : "#bbb", border: `1px solid ${on ? OURO : "#444"}`, borderRadius: 16, padding: "4px 12px", fontSize: 12, cursor: "pointer", fontWeight: 700 });
