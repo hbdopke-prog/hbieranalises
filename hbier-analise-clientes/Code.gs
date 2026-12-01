@@ -1,7 +1,10 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v4.3
+ * Versão: v4.4
+ *
+ * v4.4 - Diário/Inteligência passam a exigir login (POST action "diario", só henrique); doGet?diario=1 fechado.
+ *        Cada login grava uma linha na aba "acessos"; POST action "acessos" devolve o histórico (só henrique).
  *
  * v4.3 - Margem (custos do Centro de Custos), importação de metas, snapshot mensal e resumo semanal por e-mail.
  *
@@ -120,7 +123,7 @@ const SHEET_UNIOES = "uniao_clientes"; // uniões de clientes (ex.: todas as loj
 function doGet(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (e && e.parameter && e.parameter.diario) return jsonResponse(lerDiarioERP(ss));
+    if (e && e.parameter && e.parameter.diario) return jsonResponse({ ok: false, erro: "Acesso restrito: entre no app com seu login." });
     if (e && e.parameter && e.parameter.pedidos) return jsonResponse(lerPedidosERP(ss, e.parameter.pedidos, e.parameter.ini, e.parameter.fim));
     const cadastro = lerCadastroClientes(ss); // mapa: codigo -> { nomeFantasia, grupo, dataCriacao }
     const erp = lerERP(ss, cadastro); // null se as abas ERP_ não existirem
@@ -815,7 +818,16 @@ function doPost(e) {
   try {
     const corpo = JSON.parse(e.postData.contents);
     if (corpo.action === "login") {
-      return jsonResponse(autenticar(corpo.usuario, corpo.senha));
+      const resLogin = autenticar(corpo.usuario, corpo.senha);
+      if (resLogin && resLogin.ok) { try { registrarAcesso_(corpo.usuario, resLogin.nome); } catch (eA) {} }
+      return jsonResponse(resLogin);
+    }
+    if (corpo.action === "diario") {
+      const aD = exigirDono_(corpo.usuario, corpo.senha);
+      return jsonResponse(aD.ok ? lerDiarioERP(SpreadsheetApp.getActiveSpreadsheet()) : aD);
+    }
+    if (corpo.action === "acessos") {
+      return jsonResponse(lerAcessosRestrito(corpo.usuario, corpo.senha));
     }
     if (corpo.action === "metas") {
       return jsonResponse(lerMetasRestrito(corpo.usuario, corpo.senha));
@@ -1309,6 +1321,24 @@ function instalarGatilhos() {
   ScriptApp.newTrigger("resumoSemanal").timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).create();
   ScriptApp.newTrigger("snapshotMensal").timeBased().onMonthDay(2).atHour(6).create();
   snapshotMensal();
+}
+
+// ======================= v4.4: registro de acessos =======================
+const SHEET_ACESSOS = "acessos";
+function registrarAcesso_(usuario, nome) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(SHEET_ACESSOS);
+  if (!sh) { sh = ss.insertSheet(SHEET_ACESSOS); sh.getRange(1, 1, 1, 3).setValues([["data_hora", "usuario", "nome"]]); sh.getRange("A:A").setNumberFormat("@"); }
+  const agora = Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), "yyyy-MM-dd HH:mm:ss");
+  sh.appendRow([agora, String(usuario || "").trim().toLowerCase(), String(nome || "")]);
+}
+function lerAcessosRestrito(usuario, senha) {
+  const aut = exigirDono_(usuario, senha); if (!aut.ok) return aut;
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ACESSOS);
+  if (!sh || sh.getLastRow() < 2) return { ok: true, linhas: [] };
+  const n = sh.getLastRow() - 1, ini = Math.max(2, sh.getLastRow() - 4999);
+  const v = sh.getRange(ini, 1, sh.getLastRow() - ini + 1, 3).getValues();
+  return { ok: true, linhas: v.map(function (r) { return [String(r[0]), String(r[1]), String(r[2])]; }) };
 }
 
 function jsonResponse(obj) {

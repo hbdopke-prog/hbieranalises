@@ -103,7 +103,7 @@ export default function InteligenciaTab({ gasUrl, contexto, usuario, senha }) {
   if (!base) return <div style={{ ...painel, color: "#ddd" }}>Ainda não há dados do ERP.</div>;
   const ate = dados.ate || dados.linhas[dados.linhas.length - 1][0];
 
-  const VIS = [["risco", "⚠️ Clientes em risco"], ["abc", "📊 Curva ABC"], ["ticket", "🧾 Ticket e frequência"], ["vend", "👤 Por vendedor"], ["margem", "💰 Margem"], ["conf", "✅ Conferência ERP × BI"]];
+  const VIS = [["risco", "⚠️ Clientes em risco"], ["abc", "📊 Curva ABC"], ["ticket", "🧾 Ticket e frequência"], ["vend", "👤 Por vendedor"], ["margem", "💰 Margem"], ["conf", "✅ Conferência ERP × BI"], ["acessos", "🔐 Quem acessou"]];
   return (
     <div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
@@ -115,6 +115,7 @@ export default function InteligenciaTab({ gasUrl, contexto, usuario, senha }) {
       {vis === "ticket" && <Ticket dados={dados} base={base} ate={ate} />}
       {vis === "vend" && <PorVendedor dados={dados} base={base} ate={ate} />}
       {vis === "margem" && <Margem dados={dados} base={base} ate={ate} gasUrl={gasUrl} usuario={usuario} senha={senha} />}
+      {vis === "acessos" && <Acessos gasUrl={gasUrl} usuario={usuario} senha={senha} />}
       {vis === "conf" && <Conferencia base={base} ate={ate} contexto={contexto} />}
     </div>
   );
@@ -507,6 +508,57 @@ function Margem({ dados, base, ate, gasUrl, usuario, senha }) {
           </Tabela>
         )}
         {vis === "cliente" && lista.length > 400 && <div style={{ color: CINZA, fontSize: 12, marginTop: 6 }}>Mostrando 400 de {lista.length}. O Excel traz todos.</div>}
+      </Secao>
+    </div>
+  );
+}
+
+// ---------- 7) quem acessou o BI ----------
+function Acessos({ gasUrl, usuario, senha }) {
+  const [linhas, setLinhas] = useState(null);
+  const [erro, setErro] = useState("");
+  useEffect(() => {
+    let vivo = true;
+    fetch(gasUrl, { method: "POST", body: JSON.stringify({ action: "acessos", usuario, senha }) })
+      .then(r => r.json()).then(j => {
+        if (!vivo) return;
+        if (!j.ok) throw new Error(/desconhecida/i.test(j.erro || "") ? "O Apps Script ainda não tem o registro de acessos (Code.gs v4.4)." : (j.erro || "Erro ao ler os acessos."));
+        setLinhas(j.linhas);
+      }).catch(e => { if (vivo) setErro(String(e.message || e)); });
+    return () => { vivo = false; };
+  }, [gasUrl, usuario, senha]);
+  const resumo = useMemo(() => {
+    if (!linhas) return null;
+    const lim30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const m = {};
+    for (const [dh, u, nome] of linhas) {
+      const o = m[u] || (m[u] = { u, nome, ultimo: "", total: 0, n30: 0, dias: new Set() });
+      if (dh > o.ultimo) o.ultimo = dh;
+      o.total++; o.dias.add(dh.slice(0, 10)); if (dh.slice(0, 10) >= lim30) o.n30++;
+      if (nome) o.nome = nome;
+    }
+    return Object.values(m).sort((a, b) => (a.ultimo < b.ultimo ? 1 : -1));
+  }, [linhas]);
+  const fmtDH = dh => (dh ? `${dh.slice(8, 10)}/${dh.slice(5, 7)}/${dh.slice(0, 4)} ${dh.slice(11, 16)}` : "—");
+  function exportar() { baixarExcel("HBier_Acessos", [{ nome: "Acessos", linhas: [["Data/hora", "Usuário", "Nome"], ...[...linhas].reverse()] }]); }
+  if (erro) return <div style={{ ...painel, color: "#ffb4a8" }}>⚠️ {erro}</div>;
+  if (!linhas) return <div style={{ color: "#aaa", padding: 20 }}>Carregando acessos…</div>;
+  return (
+    <div>
+      <Secao titulo="Quem acessou o BI" sub="Cada login feito no app grava data e hora. O registro começou quando o Code.gs v4.4 foi publicado; antes disso não há histórico." direita={<button style={btn} onClick={exportar}>📊 Exportar Excel</button>}>
+        {!linhas.length ? <div style={{ color: CINZA }}>Ainda não há logins registrados.</div> : (
+          <>
+            <Tabela altura={300}>
+              <thead><tr><th style={thL}>Usuário</th><th style={thL}>Nome</th><th style={th}>Último acesso</th><th style={th}>Logins (30 dias)</th><th style={th}>Dias com acesso</th><th style={th}>Logins no total</th></tr></thead>
+              <tbody>{resumo.map(o => <tr key={o.u}><td style={tdL}>{o.u}</td><td style={tdL}>{o.nome}</td><td style={td}>{fmtDH(o.ultimo)}</td><td style={td}>{o.n30}</td><td style={td}>{o.dias.size}</td><td style={td}>{o.total}</td></tr>)}</tbody>
+            </Tabela>
+            <div style={{ color: "#fff", fontWeight: 700, margin: "16px 0 6px" }}>Últimos acessos</div>
+            <Tabela altura={320}>
+              <thead><tr><th style={thL}>Data/hora</th><th style={thL}>Usuário</th><th style={thL}>Nome</th></tr></thead>
+              <tbody>{[...linhas].reverse().slice(0, 100).map((l, i) => <tr key={i}><td style={tdL}>{fmtDH(l[0])}</td><td style={tdL}>{l[1]}</td><td style={tdL}>{l[2]}</td></tr>)}</tbody>
+            </Tabela>
+          </>
+        )}
       </Secao>
     </div>
   );

@@ -1,5 +1,11 @@
 // Dados diários do ERP (doGet?diario=1), compartilhados entre abas: cache em memória + localStorage (abre na hora, atualiza em segundo plano)
 let CACHE = null;
+let CRED = null; // { usuario, senha } do login atual (só em memória)
+export function definirCredenciais(usuario, senha) {
+  CRED = usuario ? { usuario, senha } : null;
+  if (usuario !== "henrique") { CACHE = null; try { localStorage.removeItem(CHAVE); } catch (e) { /* ok */ } } // dados diários só do dono
+}
+export function limparDiario() { CACHE = null; PROMESSA = null; CRED = null; try { localStorage.removeItem(CHAVE); } catch (e) { /* ok */ } }
 let PROMESSA = null;
 const CHAVE = "hbier-diario-v1";
 export function diarioEmCache() {
@@ -9,9 +15,10 @@ export function diarioEmCache() {
 }
 export function carregarDiario(gasUrl) {
   if (PROMESSA) return PROMESSA;
-  PROMESSA = fetch(`${gasUrl}?diario=1`).then(r => r.json()).then(j => {
+  if (!CRED) return Promise.reject(new Error("Faça login para ver os dados diários."));
+  PROMESSA = fetch(gasUrl, { method: "POST", body: JSON.stringify({ action: "diario", usuario: CRED.usuario, senha: CRED.senha }) }).then(r => r.json()).then(j => {
     if (!j || !j.ok) throw new Error((j && j.erro) || "Não foi possível carregar os dados diários.");
-    if (!Array.isArray(j.clientes) || !Array.isArray(j.linhas)) throw new Error("O Apps Script ainda está na versão antiga. Cole o Code.gs v4.1 e publique uma NOVA VERSÃO da implantação.");
+    if (!Array.isArray(j.clientes) || !Array.isArray(j.linhas)) throw new Error("O Apps Script ainda está na versão antiga. Cole o Code.gs v4.4 e publique uma NOVA VERSÃO da implantação.");
     j._carregadoEm = Date.now();
     CACHE = j;
     try { localStorage.setItem(CHAVE, JSON.stringify(j)); } catch (e) { /* cota cheia */ }
