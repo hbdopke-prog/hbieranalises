@@ -26,12 +26,15 @@ function Cartao({ rotulo, valor, nota, cor }) {
   );
 }
 
+function Item({ t, children }) { return <div style={{ marginBottom: 10 }}><div style={{ color: "#fff", fontWeight: 700 }}>{t}</div><div>{children}</div></div>; }
+
 export default function ProjecaoProdutos({ gasUrl }) {
   const [dados, setDados] = useState(() => diarioEmCache());
   const [erro, setErro] = useState("");
   const [medida, setMedida] = useState("litros");
   const [nMeses, setNMeses] = useState(3);
   const [verTodos, setVerTodos] = useState(false);
+  const [ajuda, setAjuda] = useState(false);
   useEffect(() => {
     let vivo = true;
     carregarDiario(gasUrl).then(j => { if (vivo) { setDados(j); setErro(""); } }).catch(e => { if (vivo && !dados) setErro(e.message); });
@@ -77,6 +80,42 @@ export default function ProjecaoProdutos({ gasUrl }) {
         <div style={{ color: "#ddd", fontSize: 13, marginTop: 10 }}>
           Início: <b>{rotMes(meta.mesAtual)}</b> (em andamento). Já passaram <b>{meta.dPass}</b> de {meta.diasMes} dias (dados completos até {meta.cutoff.split("-").reverse().join("/")}); no ano passado esses dias foram <b>{fmtNum(meta.share * 100, 1)}%</b> do mês. O realizado do mês ({fmt(meta.realizado)}) é somado ao que falta vender (previsão × {fmtNum((1 - meta.share) * 100, 1)}%).
         </div>
+      </div>
+
+      <div style={painel}>
+        <button style={{ ...pill(ajuda, "#6EA8FE"), marginBottom: ajuda ? 12 : 0 }} onClick={() => setAjuda(a => !a)}>ℹ️ {ajuda ? "Fechar explicação" : "Como ler esta página"}</button>
+        {ajuda && (
+          <div style={{ color: "#ddd", fontSize: 13, lineHeight: 1.55 }}>
+            <Item t="O que a página faz">Estima quanto a HBier vai vender nos próximos meses, produto por produto. Ela pega o que cada produto vendeu no mesmo mês do ano passado (a "base") e multiplica por um fator de crescimento. No mês em andamento, soma o que já foi vendido com o que ainda falta vender.</Item>
+            <Item t="Ano até agora">Crescimento acumulado do ano: tudo o que o produto vendeu de janeiro até o último mês fechado, dividido pelo mesmo período do ano anterior. Ex.: +50% quer dizer que, em média, o produto vende 1,5× o que vendia no mesmo período de 2025. É estável, mas demora a reagir a mudanças recentes.</Item>
+            <Item t="Últimos 3 meses">Mesma conta, só com os 3 últimos meses fechados contra os mesmos 3 meses do ano anterior. Reage rápido a mudanças, mas oscila mais (um mês fora do normal pesa bastante).</Item>
+            <Item t="Sugerida">Entre os dois cálculos, é o que teria errado menos nos últimos {meta.K} meses. Aparece com "(ano)" ou "(3m)" para dizer qual foi escolhido. Cada produto, embalagem e o total têm a sua própria escolha.</Item>
+            <Item t="O que é o erro histórico (Erro ano / Erro 3m)">
+              É um teste de "e se eu tivesse feito essa previsão no passado?". Para cada um dos últimos {meta.K} meses fechados, o modelo faz de conta que não sabia o resultado, prevê o mês usando só o que existia até o mês anterior e compara com o que realmente vendeu. O erro é a soma das diferenças (sem sinal) dividida pelo total vendido nesses meses. Ex.: erro de 8% = em média a previsão errou 8% do volume, para mais ou para menos. <b>Menor = mais fiel.</b> "—" significa que o produto não tem histórico suficiente (precisa de pelo menos 2 meses comparáveis com o ano anterior).
+            </Item>
+            <Item t="Como usar o erro">Se Erro ano é 5% e Erro 3m é 12%, o crescimento do ano vem acertando mais, então a Sugerida usa o ano. Se os dois erros forem altos (acima de uns 20%), o produto é irregular (sazonal, de evento ou pequeno) e a previsão vale pouco: olhe a faixa entre as duas previsões. Se as duas previsões forem parecidas, a incerteza é menor.</Item>
+            <Item t="Dias que já passaram">Hoje já passaram {meta.dPass} de {meta.diasMes} dias do mês. O app olha quanto do mês do ano passado já tinha acontecido nesses mesmos dias ({fmtNum(meta.share * 100, 1)}%) e só projeta o restante. Fechamento = realizado + previsão × {fmtNum((1 - meta.share) * 100, 1)}%. Só entram dias completos (o dia de hoje fica de fora porque ainda está vendendo).</Item>
+            <Item t="Limites">Não enxerga promoções, eventos, clima, clientes novos ou perdidos em específico. Produto sem base no ano anterior usa a média dos últimos 3 meses. Crescimento limitado entre -80% e +200%. É uma estimativa para apoiar a decisão, não uma garantia.</Item>
+            {total.detalhe && total.detalhe.length > 0 && (
+              <div style={{ marginTop: 12 }}>
+                <div style={{ color: OURO, fontWeight: 700, marginBottom: 6 }}>Exemplo real: o teste do total ({total.detalhe.length === 1 ? "último mês" : `últimos ${total.detalhe.length} meses`})</div>
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                    <thead><tr><th style={{ ...th, textAlign: "left" }}>Mês</th><th style={th}>Vendeu de fato</th><th style={th}>Previsto (ano)</th><th style={th}>Diferença</th><th style={th}>Previsto (3m)</th><th style={th}>Diferença</th></tr></thead>
+                    <tbody>{total.detalhe.map(d => (
+                      <tr key={d.m}>
+                        <td style={tdL}>{rotMes(d.m)}</td><td style={td}>{fmt(d.real)}</td>
+                        <td style={td}>{fmt(d.pA)}</td><td style={{ ...td, color: d.pA >= d.real ? VERMELHO : VERDE }}>{d.real > 0 ? pctG(d.pA / d.real) : "—"}</td>
+                        <td style={td}>{fmt(d.pB)}</td><td style={{ ...td, color: d.pB >= d.real ? VERMELHO : VERDE }}>{d.real > 0 ? pctG(d.pB / d.real) : "—"}</td>
+                      </tr>))}
+                    </tbody>
+                  </table>
+                </div>
+                <div style={{ color: CINZA, fontSize: 12, marginTop: 6 }}>Diferença positiva = a previsão ficou acima do que vendeu; negativa = ficou abaixo. Erro ano = {pctE(total.wapeA)} · Erro 3m = {pctE(total.wapeB)}.</div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>

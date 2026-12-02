@@ -21,14 +21,16 @@ function fator3m(s, m0) {
   return den > 0 ? num / den : null;
 }
 function backtest(s, mesAtual, K) {
-  let eA = 0, eB = 0, tot = 0, n = 0;
+  let eA = 0, eB = 0, tot = 0, n = 0; const detalhe = [];
   for (let k = 1; k <= K; k++) {
     const m = addMes(mesAtual, -k), base = get(s, addMes(m, -12)), real = get(s, m);
     const ga = fatorYTD(s, m), gb = fator3m(s, m);
     if (base <= 0 || ga == null || gb == null) continue;
     eA += Math.abs(base * clamp(ga) - real); eB += Math.abs(base * clamp(gb) - real); tot += real; n++;
+    detalhe.push({ m, real, base, gA: ga, gB: gb, pA: base * clamp(ga), pB: base * clamp(gb) });
   }
-  return n >= 2 && tot > 0 ? { wapeA: eA / tot, wapeB: eB / tot, n } : { wapeA: null, wapeB: null, n };
+  detalhe.reverse();
+  return n >= 2 && tot > 0 ? { wapeA: eA / tot, wapeB: eB / tot, n, detalhe } : { wapeA: null, wapeB: null, n, detalhe };
 }
 const escolhe = (gA, gB, bt) => {
   if (bt.wapeA != null) return bt.wapeB <= bt.wapeA ? "B" : "A";
