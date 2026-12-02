@@ -129,12 +129,34 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
         {usarEstoque && (
           <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <button style={pill(usarProd, "#F0883E")} onClick={() => setUsarProd(v => !v)}>🛢️ Produção nos tanques {usarProd ? "somada" : "não somada"}</button>
-            <span style={{ color: CINZA, fontSize: 12 }}>{(producoes || []).length ? `${producoes.length} produção(ões) em andamento no BeerSales: ${producoes.map(x => `${x.produto} ${fmtNum(x.qtde)}${x.equipamento ? " (" + x.equipamento + ")" : ""}`).join("; ")}` : "Nenhuma produção em andamento chegou do ERP (aba ERP_producoes ainda não existe ou está vazia)."}</span>
+            <span style={{ color: CINZA, fontSize: 12 }}>{(producoes || []).length ? `${producoes.length} produção(ões) em andamento no BeerSales${usarProd ? " (somadas abaixo)" : " (não somadas)"}` : "Nenhuma produção em andamento chegou do ERP (aba ERP_producoes ainda não existe ou está vazia)."}</span>
           </div>
         )}
+        {usarEstoque && usarProd && (producoes || []).length > 0 && (() => {
+          const lista = [...producoes].sort((a, b) => String(a.fim || "9").localeCompare(String(b.fim || "9")));
+          const ehChope = x => /^CHOPE/i.test(String(x.produto));
+          const totL = lista.filter(ehChope).reduce((t, x) => t + x.qtde, 0);
+          const dtBR = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[3]}/${m[2]}` : "—"; };
+          const th = { textAlign: "left", padding: "4px 8px", color: CINZA, fontWeight: 600, whiteSpace: "nowrap" };
+          const td = { padding: "4px 8px", whiteSpace: "nowrap" };
+          return (
+            <div style={{ marginTop: 10, overflowX: "auto" }}>
+              <div style={{ color: "#F0883E", fontSize: 13, fontWeight: 700, marginBottom: 4 }}>🛢️ O que está nos tanques / em produção (BeerSales){totL ? ` — ${fmtNum(totL)} L de chope` : ""}</div>
+              <table style={{ borderCollapse: "collapse", fontSize: 12, color: "#ddd", minWidth: 520 }}>
+                <thead><tr><th style={th}>Tanque</th><th style={th}>Produto</th><th style={th}>Lote</th><th style={{ ...th, textAlign: "right" }}>Volume</th><th style={th}>Situação</th><th style={th}>Previsão fim</th></tr></thead>
+                <tbody>{lista.map((x, n) => (
+                  <tr key={n} style={{ borderTop: "1px solid #2a2f2b" }}>
+                    <td style={td}>{x.equipamento || "—"}</td><td style={td}>{x.produto}</td><td style={td}>{x.lote || "—"}</td>
+                    <td style={{ ...td, textAlign: "right" }}>{fmtNum(x.qtde)}{ehChope(x) ? " L" : " un"}</td><td style={td}>{x.status}</td><td style={td}>{dtBR(x.fim)}</td>
+                  </tr>))}</tbody>
+              </table>
+              <div style={{ color: CINZA, fontSize: 11, marginTop: 4 }}>Volumes do chope em litros; embalados em unidades (convertidos em litros pelo litro médio da embalagem). Só ordens não finalizadas/canceladas.</div>
+            </div>
+          );
+        })()}
         {usarEstoque && r.estInfo && (
           <div style={{ color: CINZA, fontSize: 12, marginTop: 8 }}>
-            Falta produzir = previsão Sugerida do período − estoque atual da aba Estoque (para cada produto, nunca negativo). Estoque encontrado para {r.estInfo.comEstoque} produtos{r.estInfo.semEstoque > 0 ? `; ${r.estInfo.semEstoque} produtos com previsão não têm estoque cadastrado e ficam de fora do cálculo (aparecem com "—")` : ""}. Não considera lotes já em produção nos tanques.
+            Falta produzir = previsão Sugerida do período − estoque atual da aba Estoque (para cada produto, nunca negativo). Estoque encontrado para {r.estInfo.comEstoque} produtos{r.estInfo.semEstoque > 0 ? `; ${r.estInfo.semEstoque} produtos com previsão não têm estoque cadastrado e ficam de fora do cálculo (aparecem com "—")` : ""}. {usarProd ? "Soma também as produções em andamento (tabela acima)." : "Não considera lotes já em produção nos tanques."}
           </div>
         )}
         <div style={{ color: "#ddd", fontSize: 13, marginTop: 10 }}>
