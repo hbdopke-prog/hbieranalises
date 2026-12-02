@@ -6,6 +6,7 @@ export function definirCredenciais(usuario, senha) {
   if (usuario !== "henrique") { CACHE = null; try { localStorage.removeItem(CHAVE); } catch (e) { /* ok */ } } // dados diários só do dono
 }
 export function limparDiario() { CACHE = null; PROMESSA = null; CRED = null; try { localStorage.removeItem(CHAVE); } catch (e) { /* ok */ } }
+export function recarregarDiario() { CACHE = null; PROMESSA = null; try { localStorage.removeItem(CHAVE); } catch (e) { /* ok */ } } // mantém o login
 let PROMESSA = null;
 const CHAVE = "hbier-diario-v1";
 export function diarioEmCache() {

@@ -1,4 +1,4 @@
-import { definirCredenciais, limparDiario } from "./diarioData.js";
+import { definirCredenciais, limparDiario, recarregarDiario } from "./diarioData.js";
 import { useClima } from "./climaData.js";
 import React, { useState, useMemo, useEffect, useRef, createContext, useContext, lazy, Suspense } from "react";
 import { INSUMOS } from "./insumosData";
@@ -22,7 +22,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v11.02";
+const APP_VERSION = "v11.03";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -8262,7 +8262,7 @@ export default function App() {
   const atualizarRef = useRef(null);
   atualizarRef.current = () => {
     setPuxar(2);
-    limparDiario();
+    recarregarDiario();
     setRefreshKey(k => k + 1);
     carregarDados(true);
     setTimeout(() => setPuxar(0), 1500);
