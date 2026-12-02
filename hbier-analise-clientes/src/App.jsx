@@ -22,7 +22,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v11.10";
+const APP_VERSION = "v11.12";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -8420,7 +8420,7 @@ export default function App() {
                 </div>
               )}
               {tab === "projecao" && veDiario && projModo === "produto" && (
-                <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}><ProjecaoProdutos gasUrl={GAS_URL} /></Suspense>
+                <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}><ProjecaoProdutos gasUrl={GAS_URL} estoquePorProduto={contexto.estoquePorProduto} /></Suspense>
               )}
               {tab === "projecao" && !(veDiario && projModo === "produto") && <ProjecaoVendasTab />}
               {tab === "global" && isAdmin && <GlobalTab />}

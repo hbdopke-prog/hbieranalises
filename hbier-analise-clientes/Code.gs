@@ -1,8 +1,9 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v4.6
+ * Versão: v4.7
  *
+ * v4.7 - Modelos de projeção salvos com nome (aba "modelos_projecao"; ações "modelosProjecao" e "salvarModelosProjecao", só para o dono).
  * v4.6 - Mapas por bairro: aba "pdv_bairro" (nome_norm, bairro, cidade) liga o cliente do ERP ao bairro (Santa Cruz); cada cliente do Diário traz o bairro como 6º campo ([cod, nome, grupo, cidade, uf, bairro]).
  * v4.5 - Diário: cada cliente traz também cidade e UF ([cod, nome, grupo, cidade, uf]) para os mapas; POST action "cidades"
  *        (qualquer login válido) devolve só código -> cidade/UF, usado no mapa de Novos Clientes.
@@ -121,6 +122,7 @@ const SHEET_TANQUES = "tanques";
 const SHEET_RECEITAS = "receitas";
 const SHEET_PLANO = "plano_salvo";
 const SHEET_CENARIOS = "cenarios_salvos";
+const SHEET_MODELOS_PROJ = "modelos_projecao";
 const SHEET_ANALITICO = "analitico"; // relatório "Faturamento por Clientes Analítico" (cliente > itens), opcional
 const SHEET_UNIOES = "uniao_clientes"; // uniões de clientes (ex.: todas as lojas Miller), JSON em pedaços
 
@@ -590,6 +592,26 @@ function salvarCenariosSalvos(texto) {
   sheet.getRange(1, 2).setValue(new Date());
   return { ok: true };
 }
+// v4.7: modelos de projeção salvos com nome (JSON em pedaços na aba "modelos_projecao")
+function lerModelosProjecao() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_MODELOS_PROJ);
+  if (!sheet || sheet.getLastRow() < 1) return { ok: true, modelos: "" };
+  const t = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues().map(function (l) { return String(l[0] || ""); }).join("");
+  return { ok: true, modelos: t };
+}
+function salvarModelosProjecao(texto) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_MODELOS_PROJ);
+  if (!sheet) sheet = ss.insertSheet(SHEET_MODELOS_PROJ);
+  texto = String(texto || "");
+  const TAM = 40000, pedacos = [];
+  for (let i = 0; i < texto.length; i += TAM) pedacos.push([texto.substring(i, i + TAM)]);
+  if (!pedacos.length) pedacos.push([""]);
+  sheet.clearContents();
+  sheet.getRange(1, 1, pedacos.length, 1).setValues(pedacos);
+  sheet.getRange(1, 2).setValue(new Date());
+  return { ok: true };
+}
 // Uniões de clientes (compartilhadas entre aparelhos): lista JSON em pedaços na aba "uniao_clientes"
 function lerUnioesClientes(ss) {
   const sheet = ss.getSheetByName(SHEET_UNIOES);
@@ -857,6 +879,14 @@ function doPost(e) {
     }
     if (corpo.action === "importarMetas") {
       return jsonResponse(importarMetasRestrito(corpo));
+    }
+    if (corpo.action === "modelosProjecao") {
+      const aM = exigirDono_(corpo.usuario, corpo.senha);
+      return jsonResponse(aM.ok ? lerModelosProjecao() : aM);
+    }
+    if (corpo.action === "salvarModelosProjecao") {
+      const aS = exigirDono_(corpo.usuario, corpo.senha);
+      return jsonResponse(aS.ok ? salvarModelosProjecao(corpo.modelos) : aS);
     }
     if (corpo.action === "salvarCenarios") {
       return jsonResponse(salvarCenariosSalvos(corpo.cenarios));

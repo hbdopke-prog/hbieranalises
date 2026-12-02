@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
-import { carregarDiario, diarioEmCache } from "./diarioData.js";
+import { carregarDiario, diarioEmCache, carregarModelos, gravarModelos, modelosLocais } from "./diarioData.js";
 import { calcularProjecao } from "./projecaoModelo.js";
 
 const OURO = "#C99700", VERDE = "#3FAE5F", VERMELHO = "#E10600", CINZA = "#8a948d";
@@ -29,7 +29,7 @@ function Cartao({ rotulo, valor, nota, cor }) {
 
 function Item({ t, children }) { return <div style={{ marginBottom: 10 }}><div style={{ color: "#fff", fontWeight: 700 }}>{t}</div><div>{children}</div></div>; }
 
-export default function ProjecaoProdutos({ gasUrl }) {
+export default function ProjecaoProdutos({ gasUrl, estoquePorProduto }) {
   const [dados, setDados] = useState(() => diarioEmCache());
   const [erro, setErro] = useState("");
   const [medida, setMedida] = useState("litros");
@@ -37,13 +37,42 @@ export default function ProjecaoProdutos({ gasUrl }) {
   const [verTodos, setVerTodos] = useState(false);
   const [ajuda, setAjuda] = useState(false);
   const [K, setK] = useState(4);
+  const [usarEstoque, setUsarEstoque] = useState(false);
+  // modelos salvos
+  const [modelos, setModelos] = useState(() => modelosLocais());
+  const [nomeMod, setNomeMod] = useState("");
+  const [abertoId, setAbertoId] = useState("");
+  const [msgModelo, setMsgModelo] = useState("");
+  const [confirmaExcluir, setConfirmaExcluir] = useState(false);
+  useEffect(() => { carregarModelos(gasUrl).then(setModelos).catch(e => setMsgModelo(e.message)); }, [gasUrl]);
+  const cfgAtual = () => ({ nMeses, medida, K, usarEstoque });
+  const persistir = lista => { setModelos(lista); gravarModelos(gasUrl, lista).then(() => setMsgModelo("✔ Salvo na planilha (disponível em qualquer aparelho).")).catch(e => setMsgModelo("⚠️ " + e.message)); };
+  function salvarModelo() {
+    const nome = nomeMod.trim(); if (!nome) { setMsgModelo("Dê um nome ao modelo."); return; }
+    const agora = new Date().toISOString();
+    const ex = modelos.find(m => m.id === abertoId) || modelos.find(m => m.nome.toLowerCase() === nome.toLowerCase());
+    if (ex) { persistir(modelos.map(m => (m.id === ex.id ? { ...m, nome, config: cfgAtual(), atualizadoEm: agora } : m))); setAbertoId(ex.id); }
+    else { const id = String(Date.now()); persistir([...modelos, { id, nome, config: cfgAtual(), criadoEm: agora, atualizadoEm: agora }]); setAbertoId(id); }
+  }
+  function abrirModelo(id) {
+    const m = modelos.find(x => x.id === id); if (!m) return;
+    const c = m.config || {};
+    setNMeses(c.nMeses || 3); setMedida(c.medida || "litros"); setK(c.K || 4); setUsarEstoque(!!c.usarEstoque);
+    setNomeMod(m.nome); setAbertoId(id); setConfirmaExcluir(false); setMsgModelo(`Modelo "${m.nome}" aberto. Altere os controles e clique em Salvar para atualizar.`);
+  }
+  function excluirModelo() {
+    if (!abertoId) return;
+    if (!confirmaExcluir) { setConfirmaExcluir(true); return; }
+    persistir(modelos.filter(m => m.id !== abertoId)); setAbertoId(""); setNomeMod(""); setConfirmaExcluir(false);
+  }
+  const estMap = useMemo(() => { const m = {}; Object.keys(estoquePorProduto || {}).forEach(k => { m[String(k).toUpperCase().replace(/\s+/g, " ").trim()] = estoquePorProduto[k]; }); return m; }, [estoquePorProduto]);
   useEffect(() => {
     let vivo = true;
     carregarDiario(gasUrl).then(j => { if (vivo) { setDados(j); setErro(""); } }).catch(e => { if (vivo && !dados) setErro(e.message); });
     return () => { vivo = false; };
   }, [gasUrl]);
 
-  const r = useMemo(() => (dados ? calcularProjecao({ dados, medida, nMeses, hoje: hojeSP(), K }) : null), [dados, medida, nMeses, K]);
+  const r = useMemo(() => (dados ? calcularProjecao({ dados, medida, nMeses, hoje: hojeSP(), K, estoque: usarEstoque ? estMap : null }) : null), [dados, medida, nMeses, K, usarEstoque, estMap]);
   if (erro) return <div style={{ ...painel, color: "#f5a" }}>⚠️ {erro}</div>;
   if (!r) return <div style={{ ...painel, color: "#ddd" }}>Carregando dados do ERP…</div>;
 
@@ -64,6 +93,7 @@ export default function ProjecaoProdutos({ gasUrl }) {
       <td style={td} title={`erro ${pctE(x.wapeA)} · desvio ±${pctE(x.dpA)}`}>{acerto(x.wapeA)}</td>
       <td style={td} title={`erro ${pctE(x.wapeB)} · desvio ±${pctE(x.dpB)}`}>{acerto(x.wapeB)}</td>
       <td style={td}>{x.lo == null ? "—" : `${fmt(x.lo)} a ${fmt(x.hi)}`}</td>
+      {usarEstoque && <><td style={td}>{x.est == null ? "—" : fmt(x.est)}</td><td style={{ ...td, color: x.falta > 0 ? "#F0883E" : VERDE, fontWeight: 700 }}>{x.falta == null ? "—" : fmt(x.falta)}</td></>}
     </tr>
   );
 
@@ -81,7 +111,24 @@ export default function ProjecaoProdutos({ gasUrl }) {
           {[["litros", "Litros"], ["valor", "R$"]].map(([id, n]) => <button key={id} style={pill(medida === id, "#7CCB92")} onClick={() => setMedida(id)}>{n}</button>)}
           <span style={{ color: CINZA, fontSize: 12, marginLeft: 8 }} title="Quantos meses passados entram no teste de acerto">Teste dos últimos</span>
           {[4, 6, 12].map(n => <button key={n} style={pill(K === n, "#6EA8FE")} onClick={() => setK(n)}>{n} meses</button>)}
+          <button style={{ ...pill(usarEstoque, "#F0883E"), marginLeft: 8 }} onClick={() => setUsarEstoque(v => !v)} title="Desconta o estoque atual (aba Estoque) da previsão para mostrar quanto falta produzir">📦 {usarEstoque ? "Estoque descontado" : "Descontar estoque"}</button>
         </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 12, paddingTop: 12, borderTop: "1px solid #2E3831" }}>
+          <span style={{ color: CINZA, fontSize: 12 }}>💾 Modelos</span>
+          <select value={abertoId} onChange={e => (e.target.value ? abrirModelo(e.target.value) : (setAbertoId(""), setNomeMod("")))} style={{ background: "#0E1510", color: "#fff", border: "1px solid #2E3831", borderRadius: 6, padding: "5px 8px", fontSize: 13, maxWidth: 220 }}>
+            <option value="">{modelos.length ? "Abrir modelo salvo…" : "Nenhum modelo salvo"}</option>
+            {modelos.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
+          </select>
+          <input value={nomeMod} onChange={e => setNomeMod(e.target.value)} placeholder="Nome do modelo" style={{ background: "#0E1510", color: "#fff", border: "1px solid #2E3831", borderRadius: 6, padding: "5px 8px", fontSize: 13, width: 180 }} />
+          <button style={pill(false, "#7CCB92")} onClick={salvarModelo}>{abertoId ? "Salvar alterações" : "Salvar"}</button>
+          {abertoId && <button style={pill(confirmaExcluir, VERMELHO)} onClick={excluirModelo}>{confirmaExcluir ? "Confirmar exclusão" : "Excluir"}</button>}
+        </div>
+        {msgModelo && <div style={{ color: msgModelo.startsWith("⚠️") ? "#f5a" : CINZA, fontSize: 12, marginTop: 6 }}>{msgModelo}</div>}
+        {usarEstoque && r.estInfo && (
+          <div style={{ color: CINZA, fontSize: 12, marginTop: 8 }}>
+            Falta produzir = previsão Sugerida do período − estoque atual da aba Estoque (para cada produto, nunca negativo). Estoque encontrado para {r.estInfo.comEstoque} produtos{r.estInfo.semEstoque > 0 ? `; ${r.estInfo.semEstoque} produtos com previsão não têm estoque cadastrado e ficam de fora do cálculo (aparecem com "—")` : ""}. Não considera lotes já em produção nos tanques.
+          </div>
+        )}
         <div style={{ color: "#ddd", fontSize: 13, marginTop: 10 }}>
           Início: <b>{rotMes(meta.mesAtual)}</b> (em andamento). Já passaram <b>{meta.dPass}</b> de {meta.diasMes} dias (dados completos até {meta.cutoff.split("-").reverse().join("/")}); no ano passado esses dias foram <b>{fmtNum(meta.share * 100, 1)}%</b> do mês. O realizado do mês ({fmt(meta.realizado)}) é somado ao que falta vender (previsão × {fmtNum((1 - meta.share) * 100, 1)}%).
         </div>
@@ -130,6 +177,7 @@ export default function ProjecaoProdutos({ gasUrl }) {
         <Cartao rotulo={`Sugerida · ${nomeModelo(total.usa)}`} valor={fmt(total.S)} cor={VERDE} nota={`${vsBase(total.S)}${total.lo != null ? ` · faixa ${fmt(total.lo)} a ${fmt(total.hi)} (±${fmtNum(total.dpS * 100, 1)}%)` : ""}`} />
         <Cartao rotulo="Ano até agora" valor={fmt(total.A)} nota={`crescimento ${pctG(total.gA)} (acumulado do ano vs mesmo período do ano anterior) · acerto ${acerto(total.wapeA)} · desvio ±${pctE(total.dpA)} · viés ${pctG(total.viesA == null ? null : 1 + total.viesA)}`} />
         <Cartao rotulo="Últimos 3 meses" valor={fmt(total.B)} nota={`crescimento ${pctG(total.gB)} (3 últimos meses fechados vs mesmos meses do ano anterior) · acerto ${acerto(total.wapeB)} · desvio ±${pctE(total.dpB)} · viés ${pctG(total.viesB == null ? null : 1 + total.viesB)}`} />
+        {usarEstoque && <Cartao rotulo="Falta produzir" valor={fmt(total.falta)} cor="#F0883E" nota={`Sugerida ${fmt(total.S)} − estoque ${fmt(total.est)}`} />}
         <Cartao rotulo="Base ano anterior" valor={fmt(total.base)} nota={`mesmo período (${rotMes(r.meses[0])}${r.meses.length > 1 ? " a " + rotMes(r.meses[r.meses.length - 1]) : ""})`} />
       </div>
 
@@ -160,7 +208,7 @@ export default function ProjecaoProdutos({ gasUrl }) {
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr>
               <th style={{ ...th, textAlign: "left" }}>Produto</th><th style={th}>Base ano ant.</th><th style={th} title="Acumulado do ano vs mesmo período do ano anterior">Cresc. ano vs ano ant.</th><th style={th} title="Últimos 3 meses fechados vs os mesmos 3 meses do ano anterior">Cresc. 3m vs ano ant.</th>
-              <th style={th}>Prev. ano</th><th style={th}>Prev. 3m</th><th style={th}>Sugerida</th><th style={th}>Acerto ano</th><th style={th}>Acerto 3m</th><th style={th}>Faixa (sugerida)</th>
+              <th style={th}>Prev. ano</th><th style={th}>Prev. 3m</th><th style={th}>Sugerida</th><th style={th}>Acerto ano</th><th style={th}>Acerto 3m</th><th style={th}>Faixa (sugerida)</th>{usarEstoque && <><th style={th}>Estoque</th><th style={th}>Falta produzir</th></>}
             </tr></thead>
             <tbody>
               <Linha x={total} forte />

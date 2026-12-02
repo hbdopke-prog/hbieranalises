@@ -59,3 +59,24 @@ export function carregarCidades(gasUrl) {
   }).finally(() => { setTimeout(() => { PROM_CID = null; }, 60000); });
   return PROM_CID;
 }
+
+// v11.12: modelos de projeção salvos com nome (planilha, só o dono) + cópia local
+const CHAVE_MOD = "hbier-modelos-proj-v1";
+export function modelosLocais() { try { const t = localStorage.getItem(CHAVE_MOD); return t ? JSON.parse(t) : []; } catch (e) { return []; } }
+function gravaLocal(lista) { try { localStorage.setItem(CHAVE_MOD, JSON.stringify(lista)); } catch (e) { /* ok */ } }
+export function carregarModelos(gasUrl) {
+  if (!CRED) return Promise.reject(new Error("Faça login."));
+  return fetch(gasUrl, { method: "POST", body: JSON.stringify({ action: "modelosProjecao", usuario: CRED.usuario, senha: CRED.senha }) }).then(r => r.json()).then(j => {
+    if (!j || !j.ok) throw new Error((j && j.erro) || "Não foi possível ler os modelos salvos (publique o Code.gs v4.7).");
+    const lista = j.modelos ? JSON.parse(j.modelos) : [];
+    gravaLocal(lista); return lista;
+  });
+}
+export function gravarModelos(gasUrl, lista) {
+  gravaLocal(lista);
+  if (!CRED) return Promise.reject(new Error("Faça login."));
+  return fetch(gasUrl, { method: "POST", body: JSON.stringify({ action: "salvarModelosProjecao", usuario: CRED.usuario, senha: CRED.senha, modelos: JSON.stringify(lista) }) }).then(r => r.json()).then(j => {
+    if (!j || !j.ok) throw new Error((j && j.erro) || "Não foi possível salvar na planilha (publique o Code.gs v4.7). Ficou salvo só neste aparelho.");
+    return true;
+  });
+}

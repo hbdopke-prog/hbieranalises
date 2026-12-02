@@ -48,7 +48,8 @@ const escolhe = (gA, gB, bt) => {
   return null;
 };
 
-export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4 }) {
+const normN = n => String(n || "").toUpperCase().replace(/\s+/g, " ").trim();
+export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque = null }) {
   const idx = medida === "valor" ? 6 : 5;
   const cutoff = dados.ate >= hoje ? addDia(hoje, -1) : dados.ate; // só dias completos
   const mesAtual = hoje.slice(0, 7);
@@ -56,8 +57,12 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4 }) {
   const nProd = dados.produtos.length;
   const ser = Array.from({ length: nProd }, () => ({}));
   const tot = {}, diaTot = {};
+  const lpuQ = new Array(nProd).fill(0), lpuL = new Array(nProd).fill(0), pV = new Array(nProd).fill(0), pL = new Array(nProd).fill(0);
+  const ini90 = addDia(cutoff, -90);
   for (const l of dados.linhas) {
     const iso = l[0]; if (iso > cutoff) continue;
+    lpuQ[l[2]] += l[4]; lpuL[l[2]] += l[5];
+    if (iso >= ini90) { pV[l[2]] += l[6]; pL[l[2]] += l[5]; }
     const ch = iso.slice(0, 7), v = l[idx];
     ser[l[2]][ch] = (ser[l[2]][ch] || 0) + v; tot[ch] = (tot[ch] || 0) + v;
     const a = diaTot[ch] || (diaTot[ch] = new Array(32).fill(0)); a[+iso.slice(8)] += v;
@@ -93,6 +98,16 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4 }) {
     const s = ser[p], emb = embalagem(dados.produtos[p]);
     for (const ch of Object.keys(s)) { grupoSer[emb][ch] = (grupoSer[emb][ch] || 0) + s[ch]; totSer[ch] = (totSer[ch] || 0) + s[ch]; }
     const r = analisa(s, dados.produtos[p], emb);
+    if (estoque) {
+      const e = estoque[normN(dados.produtos[p])];
+      const lpu = lpuQ[p] > 0 ? lpuL[p] / lpuQ[p] : null;
+      let litEst = null;
+      if (e) litEst = e.litros != null ? e.litros : (e.unidades != null && lpu ? e.unidades * lpu : null);
+      const preco = pL[p] > 0 ? pV[p] / pL[p] : null;
+      r.est = litEst == null ? null : (medida === "valor" ? (preco == null ? null : litEst * preco) : litEst);
+      r.estLitros = litEst;
+      r.falta = r.est == null ? null : Math.max(0, r.S - r.est);
+    }
     if (r.A + r.B + r.base > 0) prods.push(r);
   }
   prods.sort((a, b) => Math.max(b.A, b.B) - Math.max(a.A, a.B));
@@ -107,9 +122,18 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4 }) {
   };
   const grupos = ["Chope", "Pet", "Outros"].map(e => agrega(prods.filter(r => r.emb === e), grupoSer[e], e));
   const total = agrega(prods, totSer, "Total");
+  let estInfo = null;
+  if (estoque) {
+    for (const g of [...grupos, total]) {
+      const L = g.nome === "Total" ? prods : prods.filter(r => r.emb === g.nome);
+      const com = L.filter(r => r.est != null);
+      g.est = com.reduce((a, r) => a + r.est, 0); g.falta = com.reduce((a, r) => a + r.falta, 0);
+    }
+    estInfo = { semEstoque: prods.filter(r => r.est == null && r.S > 0).length, comEstoque: prods.filter(r => r.est != null).length };
+  }
   const grafico = meses.map(m => ({
     mes: m, ano25: get(totSer, addMes(m, -12)), realizado: m === mesAtual ? get(totSer, mesAtual) : null,
     A: total.porMes[m].A, B: total.porMes[m].B, S: total.usa === "A" ? total.porMes[m].A : total.porMes[m].B,
   }));
-  return { prods, grupos, total, grafico, meses, meta: { mesAtual, dPass, diasMes: diasNoMes(mesAtual), share, cutoff, hoje, K, realizado: get(totSer, mesAtual) } };
+  return { prods, grupos, total, grafico, meses, estInfo, meta: { mesAtual, dPass, diasMes: diasNoMes(mesAtual), share, cutoff, hoje, K, realizado: get(totSer, mesAtual) } };
 }
