@@ -202,7 +202,10 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto }) {
       </div>
 
       <div style={painel}>
-        <div style={{ color: "#fff", fontFamily: "'HB Titulo','Barlow Condensed',sans-serif", fontSize: 20, textTransform: "uppercase" }}>Por embalagem e por produto</div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ color: "#fff", fontFamily: "'HB Titulo','Barlow Condensed',sans-serif", fontSize: 20, textTransform: "uppercase" }}>Por embalagem e por produto</div>
+          <button style={pill(usarEstoque, "#F0883E")} onClick={() => setUsarEstoque(v => !v)} title="Liga/desliga as colunas Estoque e Falta produzir (puxa a aba Estoque)">📦 Falta produzir {usarEstoque ? "ligado" : "desligado"}</button>
+        </div>
         <div style={{ color: CINZA, fontSize: 12, margin: "4px 0 8px" }}>Soma do período projetado. "Acerto" = 100% − erro que cada cálculo teve nos últimos {meta.K} meses (maior = mais fiel; passe o mouse para ver erro e desvio). "Faixa" = Sugerida ± 1 desvio padrão do erro. Produtos sem base no ano anterior usam a média dos últimos 3 meses.</div>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
