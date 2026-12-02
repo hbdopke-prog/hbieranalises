@@ -39,6 +39,7 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
   const [K, setK] = useState(4);
   const [usarEstoque, setUsarEstoque] = useState(false);
   const [usarProd, setUsarProd] = useState(true);
+  const [chopePet, setChopePet] = useState(false);
   const prodMap = useMemo(() => { const m = {}; (producoes || []).forEach(x => { const k = String(x.produto).toUpperCase().replace(/\s+/g, " ").trim(); m[k] = (m[k] || 0) + x.qtde; }); return m; }, [producoes]);
   // modelos salvos
   const [modelos, setModelos] = useState(() => modelosLocais());
@@ -74,7 +75,7 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
     return () => { vivo = false; };
   }, [gasUrl]);
 
-  const r = useMemo(() => (dados ? calcularProjecao({ dados, medida, nMeses, hoje: hojeSP(), K, estoque: usarEstoque ? estMap : null, producao: usarEstoque && usarProd ? prodMap : null }) : null), [dados, medida, nMeses, K, usarEstoque, estMap, usarProd, prodMap]);
+  const r = useMemo(() => (dados ? calcularProjecao({ dados, medida, nMeses, hoje: hojeSP(), K, estoque: usarEstoque ? estMap : null, producao: usarEstoque && usarProd ? prodMap : null, chopeViraPet: usarEstoque && chopePet }) : null), [dados, medida, nMeses, K, usarEstoque, estMap, usarProd, prodMap, chopePet]);
   if (erro) return <div style={{ ...painel, color: "#f5a" }}>⚠️ {erro}</div>;
   if (!r) return <div style={{ ...painel, color: "#ddd" }}>Carregando dados do ERP…</div>;
 
@@ -95,7 +96,7 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
       <td style={td} title={`erro ${pctE(x.wapeA)} · desvio ±${pctE(x.dpA)}`}>{acerto(x.wapeA)}</td>
       <td style={td} title={`erro ${pctE(x.wapeB)} · desvio ±${pctE(x.dpB)}`}>{acerto(x.wapeB)}</td>
       <td style={td}>{x.lo == null ? "—" : `${fmt(x.lo)} a ${fmt(x.hi)}`}</td>
-      {usarEstoque && <><td style={td}>{x.est == null ? "—" : fmt(x.est)}</td><td style={{ ...td, color: x.falta > 0 ? "#F0883E" : VERDE, fontWeight: 700 }}>{x.falta == null ? "—" : fmt(x.falta)}</td></>}
+      {usarEstoque && <><td style={td}>{x.est == null ? "—" : fmt(x.est)}{x.cedeParaPet > 0 && <div style={{ color: "#F0883E", fontSize: 10 }}>→ {fmtNum(x.cedeParaPet)} L viram PET</div>}{x.recebeDoChope > 0 && <div style={{ color: "#F0883E", fontSize: 10 }}>+ {fmtNum(x.recebeDoChope)} L do chope</div>}</td><td style={{ ...td, color: x.falta > 0 ? "#F0883E" : VERDE, fontWeight: 700 }}>{x.falta == null ? "—" : fmt(x.falta)}</td></>}
     </tr>
   );
 
@@ -130,6 +131,16 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
           <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <button style={pill(usarProd, "#F0883E")} onClick={() => setUsarProd(v => !v)}>🛢️ Produção nos tanques {usarProd ? "somada" : "não somada"}</button>
             <span style={{ color: CINZA, fontSize: 12 }}>{(producoes || []).length ? `${producoes.length} produção(ões) em andamento no BeerSales${usarProd ? " (somadas abaixo)" : " (não somadas)"}` : "Nenhuma produção em andamento chegou do ERP (aba ERP_producoes ainda não existe ou está vazia)."}</span>
+          </div>
+        )}
+        {usarEstoque && (
+          <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <button style={pill(chopePet, "#F0883E")} onClick={() => setChopePet(v => !v)}>🍺→🥤 Excedente do Chope Helles vira PET (Helles/Redefort): {chopePet ? "simulando" : "desligado"}</button>
+            {chopePet && r.petSim && (
+              <span style={{ color: "#ddd", fontSize: 12 }}>
+                {r.petSim.excedenteL <= 0 ? "Chope Helles não tem excedente: estoque + tanques não passam da previsão." : `Excedente de Chope Helles: ${fmtNum(r.petSim.excedenteL)} L · falta nos PET Helles: ${fmtNum(r.petSim.faltaPetL)} L · convertido: ${fmtNum(r.petSim.usadoL)} L${r.petSim.sobraL > 0 ? ` · sobra de chope: ${fmtNum(r.petSim.sobraL)} L` : ""}${r.petSim.destinos.length ? " (" + r.petSim.destinos.map(d => `${d.produto} ${fmtNum(d.litros)} L`).join("; ") + ")" : ""}`}
+              </span>
+            )}
           </div>
         )}
         {usarEstoque && usarProd && (producoes || []).length > 0 && (() => {

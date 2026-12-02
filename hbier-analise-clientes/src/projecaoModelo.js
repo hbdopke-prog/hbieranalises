@@ -49,7 +49,7 @@ const escolhe = (gA, gB, bt) => {
 };
 
 const normN = n => String(n || "").toUpperCase().replace(/\s+/g, " ").trim();
-export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque = null, producao = null }) {
+export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque = null, producao = null, chopeViraPet = false }) {
   const idx = medida === "valor" ? 6 : 5;
   const cutoff = dados.ate >= hoje ? addDia(hoje, -1) : dados.ate; // só dias completos
   const mesAtual = hoje.slice(0, 7);
@@ -114,11 +114,30 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque =
       if (litProd > 0) litEst = (litEst || 0) + litProd;
       r.est = litEst == null ? null : (medida === "valor" ? (preco == null ? null : litEst * preco) : litEst);
       r.estLitros = litEst;
+      r.preco = preco;
       r.falta = r.est == null ? null : Math.max(0, r.S - r.est);
     }
     if (r.A + r.B + r.base > 0) prods.push(r);
   }
   prods.sort((a, b) => Math.max(b.A, b.B) - Math.max(a.A, a.B));
+  // Simulação: o excedente de Chope Helles (estoque + tanques acima da previsão) vira PET Helles
+  let petSim = null;
+  if (estoque && chopeViraPet) {
+    const ehHelles = r => /HELLES/.test(String(r.nome || r.produto || "").toUpperCase()) && !/SEM\s*[AÁ]LCOOL/.test(String(r.nome || r.produto || "").toUpperCase());
+    const emLit = (r, v) => (medida === "valor" ? (r.preco ? v / r.preco : 0) : v);
+    const deLit = (r, l) => (medida === "valor" ? (r.preco ? l * r.preco : 0) : l);
+    const origem = prods.filter(r => r.emb === "Chope" && ehHelles(r) && r.estLitros != null).map(r => ({ r, exc: Math.max(0, r.estLitros - emLit(r, r.S)) })).filter(o => o.exc > 0);
+    const ehDestino = r => ehHelles(r) || /REDEFORT/.test(String(r.nome || "").toUpperCase());
+    const destinos = prods.filter(r => r.emb === "Pet" && ehDestino(r) && r.falta != null && r.falta > 0 && r.preco != null);
+    const excTot = origem.reduce((a, o) => a + o.exc, 0);
+    const faltaTot = destinos.reduce((a, r) => a + emLit(r, r.falta), 0);
+    const usado = Math.min(excTot, faltaTot);
+    if (usado > 0) {
+      for (const o of origem) { const u = usado * o.exc / excTot; o.r.cedeParaPet = u; o.r.est = Math.max(0, o.r.est - deLit(o.r, u)); o.r.estLitros -= u; o.r.falta = Math.max(0, o.r.S - o.r.est); }
+      for (const d of destinos) { const u = usado * emLit(d, d.falta) / faltaTot; d.recebeDoChope = u; const v = deLit(d, u); d.est += v; d.estLitros += u; d.falta = Math.max(0, d.falta - v); }
+    }
+    petSim = { excedenteL: excTot, usadoL: usado, sobraL: Math.max(0, excTot - usado), faltaPetL: faltaTot, destinos: destinos.map(d => ({ produto: d.nome || d.produto, litros: d.recebeDoChope || 0 })).filter(d => d.litros > 0) };
+  }
   // grupos e total: fatores do agregado; previsões = soma dos produtos; sugerida = vencedor do agregado
   const agrega = (lista, serie, nome) => {
     const g = analisa(serie, nome, nome);
@@ -143,5 +162,5 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque =
     mes: m, ano25: get(totSer, addMes(m, -12)), realizado: m === mesAtual ? get(totSer, mesAtual) : null,
     A: total.porMes[m].A, B: total.porMes[m].B, S: total.usa === "A" ? total.porMes[m].A : total.porMes[m].B,
   }));
-  return { prods, grupos, total, grafico, meses, estInfo, meta: { mesAtual, dPass, diasMes: diasNoMes(mesAtual), share, cutoff, hoje, K, realizado: get(totSer, mesAtual) } };
+  return { prods, grupos, total, grafico, meses, estInfo, petSim, meta: { mesAtual, dPass, diasMes: diasNoMes(mesAtual), share, cutoff, hoje, K, realizado: get(totSer, mesAtual) } };
 }

@@ -22,7 +22,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v11.15";
+const APP_VERSION = "v11.16";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
