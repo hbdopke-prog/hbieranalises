@@ -279,10 +279,10 @@ export default function DiarioTab({ gasUrl }) {
     const completos = atual.length > 1 ? atual.slice(0, -1).filter(o => o.valor > 0) : comValor;
     const melhor = completos.length ? completos.reduce((a, b) => (pick(b) > pick(a) ? b : a)) : null;
     const pior = completos.length ? completos.reduce((a, b) => (pick(b) < pick(a) ? b : a)) : null;
-    let valorAnt = null;
-    if (comparar && ant.length) valorAnt = ant.reduce((s, o) => s + pick(o), 0);
+    let valorAnt = null, litrosAnt = null;
+    if (comparar && ant.length) { valorAnt = ant.reduce((s, o) => s + pick(o), 0); litrosAnt = ant.reduce((s, o) => s + o.litros, 0); }
     const total = medida === "valor" ? valor : medida === "litros" ? litros : un;
-    return { grafico, tabela: atual, porFaixa, pontosMapa, temCidade, rank, det, valor, litros, un, ped, nCli: Object.keys(cli).length, melhor, pior, pick, total, valorAnt };
+    return { grafico, tabela: atual, porFaixa, pontosMapa, temCidade, rank, det, valor, litros, un, ped, nCli: Object.keys(cli).length, melhor, pior, pick, total, valorAnt, litrosAnt };
   }, [dados, ini, fim, agr, medida, comparar, passa, meta]);
 
   const unid = medida === "valor" ? "R$" : medida === "litros" ? "L" : "un";
@@ -390,10 +390,12 @@ export default function DiarioTab({ gasUrl }) {
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>
             <Cartao rotulo={medida === "valor" ? "Faturamento" : medida === "litros" ? "Litros" : "Unidades (PET)"} valor={fmtMed(calc.total)} cor={VERDE}
               nota={calc.valorAnt != null ? (calc.valorAnt > 0 ? `${fmtPct(calc.total / calc.valorAnt - 1)} vs mesmo período do ano anterior` : "sem dados no ano anterior") : `${dataBR(ini)} a ${dataBR(fim)}`} />
+            {medida !== "litros" && <Cartao rotulo="Litros" valor={`${fmtNum(calc.litros)} L`} cor={VERDE}
+              nota={calc.litrosAnt != null ? (calc.litrosAnt > 0 ? `${fmtPct(calc.litros / calc.litrosAnt - 1)} vs mesmo período do ano anterior` : "sem dados no ano anterior") : `${dataBR(ini)} a ${dataBR(fim)}`} />}
             <Cartao rotulo="Pedidos" valor={fmtNum(calc.ped)} nota={`${fmtNum(calc.nCli)} clientes ativos`} />
             <Cartao rotulo="Ticket médio / pedido" valor={calc.ped ? fmtMoeda(calc.valor / calc.ped) : "—"} nota={calc.ped ? `${fmtNum(calc.litros / calc.ped, 0)} L por pedido` : ""} />
-            <Cartao rotulo={`Melhor ${agr === "dia" ? "dia" : agr === "semana" ? "semana" : "mês"}`} valor={calc.melhor ? fmtMed(calc.pick(calc.melhor)) : "—"} nota={calc.melhor ? calc.melhor.rotulo : "(exclui o período em andamento)"} />
-            <Cartao rotulo={`Pior ${agr === "dia" ? "dia" : agr === "semana" ? "semana" : "mês"}`} valor={calc.pior ? fmtMed(calc.pick(calc.pior)) : "—"} nota={calc.pior ? calc.pior.rotulo : ""} cor={VERMELHO} />
+            <Cartao rotulo={`Melhor ${agr === "dia" ? "dia" : agr === "semana" ? "semana" : "mês"}`} valor={calc.melhor ? fmtMed(calc.pick(calc.melhor)) : "—"} nota={calc.melhor ? `${calc.melhor.rotulo}${medida !== "litros" ? ` · ${fmtNum(calc.melhor.litros)} L` : ""}` : "(exclui o período em andamento)"} />
+            <Cartao rotulo={`Pior ${agr === "dia" ? "dia" : agr === "semana" ? "semana" : "mês"}`} valor={calc.pior ? fmtMed(calc.pick(calc.pior)) : "—"} nota={calc.pior ? `${calc.pior.rotulo}${medida !== "litros" ? ` · ${fmtNum(calc.pior.litros)} L` : ""}` : ""} cor={VERMELHO} />
           </div>
 
           <Secao titulo={`${tituloAgr} · ${medida === "valor" ? "Valor cobrado" : medida === "litros" ? "Litros" : "Unidades"}`}
