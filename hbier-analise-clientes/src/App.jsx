@@ -22,7 +22,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v11.13";
+const APP_VERSION = "v11.14";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -8203,6 +8203,7 @@ export default function App() {
   const veSomentePlanejamento = ["henrique", "augusto"].includes(loginDigitado); // aba Planejamento restrita aos logins henrique e augusto
   const [tab, setTab] = useState("cliente");
   const [projModo, setProjModo] = useState("produto");
+  const [producoesErp, setProducoesErp] = useState([]); // produções em andamento (ERP_producoes)
 
   const [status, setStatus] = useState("loading"); // loading | error | ready
   const [erroMsg, setErroMsg] = useState("");
@@ -8213,6 +8214,7 @@ export default function App() {
 
   function aplicarJson(json) {
     if (!json.ok) throw new Error(json.erro || "Erro desconhecido ao ler a planilha.");
+    setProducoesErp(Array.isArray(json.producoes) ? json.producoes : []);
     setErpAtualizadoEm(json.fonte === "ERP" ? (json.erpAtualizadoEm || "-") : "");
     setContexto(processarDados(json.dados, json.produtosPorTipo || [], json.estoque || [], json.tanques || [], json.receitas || [], json.planoSalvo || "", json.cenariosSalvos || "", json.unioesClientes || "", json.analitico || null));
     setStatus("ready");
@@ -8420,7 +8422,7 @@ export default function App() {
                 </div>
               )}
               {tab === "projecao" && veDiario && projModo === "produto" && (
-                <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}><ProjecaoProdutos gasUrl={GAS_URL} estoquePorProduto={contexto.estoquePorProduto} /></Suspense>
+                <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}><ProjecaoProdutos gasUrl={GAS_URL} estoquePorProduto={contexto.estoquePorProduto} producoes={producoesErp} /></Suspense>
               )}
               {tab === "projecao" && !(veDiario && projModo === "produto") && <ProjecaoVendasTab />}
               {tab === "global" && isAdmin && <GlobalTab />}

@@ -1,8 +1,9 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v4.7
+ * Versão: v4.8
  *
+ * v4.8 - Produções em andamento (aba "ERP_producoes", enviada pelo robô: produto, qtde, status, equipamento/tanque, fim_producao, lote) entram no GET como "producoes" e contam como estoque a caminho na Projeção.
  * v4.7 - Modelos de projeção salvos com nome (aba "modelos_projecao"; ações "modelosProjecao" e "salvarModelosProjecao", só para o dono).
  * v4.6 - Mapas por bairro: aba "pdv_bairro" (nome_norm, bairro, cidade) liga o cliente do ERP ao bairro (Santa Cruz); cada cliente do Diário traz o bairro como 6º campo ([cod, nome, grupo, cidade, uf, bairro]).
  * v4.5 - Diário: cada cliente traz também cidade e UF ([cod, nome, grupo, cidade, uf]) para os mapas; POST action "cidades"
@@ -191,8 +192,12 @@ function doGet(e) {
     if (erp) analitico = erp.analitico;
     else { try { analitico = lerAnalitico(ss); } catch (e6) { analitico = { produtos: [], linhas: [], erro: String(e6.message || e6) }; } }
 
+    let producoes = [];
+    try { producoes = lerProducoesERP_(ss); } catch (e7) { producoes = []; }
+
     return jsonResponse({
       ok: true,
+      producoes: producoes,
       dados: combinado,
       cenariosSalvos: cenariosSalvos,
       unioesClientes: unioesClientes,
@@ -209,6 +214,29 @@ function doGet(e) {
   } catch (err) {
     return jsonResponse({ ok: false, erro: String(err.message || err) });
   }
+}
+
+// v4.8: produções em andamento do BeerSales (aba ERP_producoes). Ignora finalizadas/canceladas.
+function lerProducoesERP_(ss) {
+  const sh = ss.getSheetByName("ERP_producoes");
+  if (!sh || sh.getLastRow() < 2) return [];
+  const v = sh.getDataRange().getValues();
+  const I = {};
+  v[0].forEach(function (h, c) { I[String(h || "").trim().toLowerCase()] = c; });
+  const g = function (r, k) { return I[k] === undefined ? "" : r[I[k]]; };
+  const out = [];
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i];
+    const st = String(g(r, "status")).trim().toUpperCase();
+    if (/FINALIZ|CANCEL/.test(st)) continue;
+    const produto = String(g(r, "produto")).trim();
+    const q = numeroBR(g(r, "qtde"));
+    if (!produto || q === null || q <= 0) continue;
+    let fim = g(r, "fim_producao");
+    if (fim instanceof Date) fim = Utilities.formatDate(fim, "America/Sao_Paulo", "yyyy-MM-dd");
+    out.push({ produto: produto, qtde: q, status: st, equipamento: String(g(r, "equipamento")).trim(), fim: String(fim || ""), lote: String(g(r, "lote")).trim() });
+  }
+  return out;
 }
 
 // v4.0: realizado por ano/mês/grupo de cliente/vendedor, a partir do ERP (só saídas, valor cobrado)

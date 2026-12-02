@@ -49,7 +49,7 @@ const escolhe = (gA, gB, bt) => {
 };
 
 const normN = n => String(n || "").toUpperCase().replace(/\s+/g, " ").trim();
-export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque = null }) {
+export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque = null, producao = null }) {
   const idx = medida === "valor" ? 6 : 5;
   const cutoff = dados.ate >= hoje ? addDia(hoje, -1) : dados.ate; // só dias completos
   const mesAtual = hoje.slice(0, 7);
@@ -104,6 +104,14 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque =
       let litEst = null;
       if (e) litEst = e.litros != null ? e.litros : (e.unidades != null && lpu ? e.unidades * lpu : null);
       const preco = pL[p] > 0 ? pV[p] / pL[p] : null;
+      // produção em andamento (tanques): chope em litros; envasados em unidades → litros pelo volume médio
+      let litProd = 0;
+      if (producao) {
+        const pr = producao[normN(dados.produtos[p])];
+        if (pr) litProd = embalagem(dados.produtos[p]) === "Chope" ? pr : (lpu ? pr * lpu : 0);
+      }
+      r.estProd = litProd;
+      if (litProd > 0) litEst = (litEst || 0) + litProd;
       r.est = litEst == null ? null : (medida === "valor" ? (preco == null ? null : litEst * preco) : litEst);
       r.estLitros = litEst;
       r.falta = r.est == null ? null : Math.max(0, r.S - r.est);

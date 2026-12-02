@@ -29,7 +29,7 @@ function Cartao({ rotulo, valor, nota, cor }) {
 
 function Item({ t, children }) { return <div style={{ marginBottom: 10 }}><div style={{ color: "#fff", fontWeight: 700 }}>{t}</div><div>{children}</div></div>; }
 
-export default function ProjecaoProdutos({ gasUrl, estoquePorProduto }) {
+export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes }) {
   const [dados, setDados] = useState(() => diarioEmCache());
   const [erro, setErro] = useState("");
   const [medida, setMedida] = useState("litros");
@@ -38,6 +38,8 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto }) {
   const [ajuda, setAjuda] = useState(false);
   const [K, setK] = useState(4);
   const [usarEstoque, setUsarEstoque] = useState(false);
+  const [usarProd, setUsarProd] = useState(true);
+  const prodMap = useMemo(() => { const m = {}; (producoes || []).forEach(x => { const k = String(x.produto).toUpperCase().replace(/\s+/g, " ").trim(); m[k] = (m[k] || 0) + x.qtde; }); return m; }, [producoes]);
   // modelos salvos
   const [modelos, setModelos] = useState(() => modelosLocais());
   const [nomeMod, setNomeMod] = useState("");
@@ -72,7 +74,7 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto }) {
     return () => { vivo = false; };
   }, [gasUrl]);
 
-  const r = useMemo(() => (dados ? calcularProjecao({ dados, medida, nMeses, hoje: hojeSP(), K, estoque: usarEstoque ? estMap : null }) : null), [dados, medida, nMeses, K, usarEstoque, estMap]);
+  const r = useMemo(() => (dados ? calcularProjecao({ dados, medida, nMeses, hoje: hojeSP(), K, estoque: usarEstoque ? estMap : null, producao: usarEstoque && usarProd ? prodMap : null }) : null), [dados, medida, nMeses, K, usarEstoque, estMap, usarProd, prodMap]);
   if (erro) return <div style={{ ...painel, color: "#f5a" }}>⚠️ {erro}</div>;
   if (!r) return <div style={{ ...painel, color: "#ddd" }}>Carregando dados do ERP…</div>;
 
@@ -124,6 +126,12 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto }) {
           {abertoId && <button style={pill(confirmaExcluir, VERMELHO)} onClick={excluirModelo}>{confirmaExcluir ? "Confirmar exclusão" : "Excluir"}</button>}
         </div>
         {msgModelo && <div style={{ color: msgModelo.startsWith("⚠️") ? "#f5a" : CINZA, fontSize: 12, marginTop: 6 }}>{msgModelo}</div>}
+        {usarEstoque && (
+          <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <button style={pill(usarProd, "#F0883E")} onClick={() => setUsarProd(v => !v)}>🛢️ Produção nos tanques {usarProd ? "somada" : "não somada"}</button>
+            <span style={{ color: CINZA, fontSize: 12 }}>{(producoes || []).length ? `${producoes.length} produção(ões) em andamento no BeerSales: ${producoes.map(x => `${x.produto} ${fmtNum(x.qtde)}${x.equipamento ? " (" + x.equipamento + ")" : ""}`).join("; ")}` : "Nenhuma produção em andamento chegou do ERP (aba ERP_producoes ainda não existe ou está vazia)."}</span>
+          </div>
+        )}
         {usarEstoque && r.estInfo && (
           <div style={{ color: CINZA, fontSize: 12, marginTop: 8 }}>
             Falta produzir = previsão Sugerida do período − estoque atual da aba Estoque (para cada produto, nunca negativo). Estoque encontrado para {r.estInfo.comEstoque} produtos{r.estInfo.semEstoque > 0 ? `; ${r.estInfo.semEstoque} produtos com previsão não têm estoque cadastrado e ficam de fora do cálculo (aparecem com "—")` : ""}. Não considera lotes já em produção nos tanques.
