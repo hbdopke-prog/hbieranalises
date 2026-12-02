@@ -397,6 +397,7 @@ export default function DiarioTab({ gasUrl }) {
           </div>
 
           <Secao titulo={`${tituloAgr} · ${medida === "valor" ? "Valor cobrado" : medida === "litros" ? "Litros" : "Unidades"}`}
+            direita={<div style={{ display: "flex", gap: 6 }}>{[["valor", "R$"], ["litros", "Litros"]].map(([id, n]) => <button key={id} style={pill(medida === id, "#7CCB92")} onClick={() => setMedida(id)}>{n}</button>)}</div>}
             sub={agr !== "mes" ? "O último período pode estar incompleto (em andamento). Ano anterior alinhado pelo mesmo dia da semana (364 dias antes)." : "O último mês pode estar incompleto (em andamento)."}>
             <div style={{ width: "100%", height: 360 }}>
               <ResponsiveContainer>
