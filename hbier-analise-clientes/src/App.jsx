@@ -22,7 +22,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v11.16";
+const APP_VERSION = "v11.17";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -8198,8 +8198,9 @@ export default function App() {
   const atualizarAgora = () => { limparDiario(); window.location.reload(); }; // sessão só em memória: recarregar = sair
   const [loginDigitado, setLoginDigitado] = useState("");
   const [senhaLogin, setSenhaLogin] = useState(""); // só em memória; usada para pedir as metas ao Apps Script
-  const veMetas = loginDigitado === "henrique"; // aba Metas: só o henrique
-  const veDiario = loginDigitado === "henrique"; // aba Diário/Semanal: só o henrique
+  const DONOS = ["henrique", "augusto"]; // logins com acesso a todas as abas
+  const veMetas = DONOS.includes(loginDigitado); // aba Metas: henrique e augusto
+  const veDiario = DONOS.includes(loginDigitado); // abas Diário/Semanal, Inteligência e Projeção por produto: henrique e augusto
   const veSomentePlanejamento = ["henrique", "augusto"].includes(loginDigitado); // aba Planejamento restrita aos logins henrique e augusto
   const [tab, setTab] = useState("cliente");
   const [projModo, setProjModo] = useState("produto");

@@ -1,8 +1,9 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v4.9
+ * Versão: v4.10
  *
+ * v4.10 - Augusto passa a ter acesso a todas as abas (USUARIOS_METAS = henrique, augusto).
  * v4.9 - Produções: o status vem do código (STATUS_COD: FN finalizada, EP em produção, EA em aberto, IA iniciada); o texto de STATUS vem do histórico e não é confiável.
  * v4.8 - Produções em andamento (aba "ERP_producoes", enviada pelo robô: produto, qtde, status, equipamento/tanque, fim_producao, lote) entram no GET como "producoes" e contam como estoque a caminho na Projeção.
  * v4.7 - Modelos de projeção salvos com nome (aba "modelos_projecao"; ações "modelosProjecao" e "salvarModelosProjecao", só para o dono).
@@ -116,7 +117,7 @@ const SHEET_FATURAMENTO = "faturamento";
 const SHEET_LITROS = "litros";
 const SHEET_USUARIOS = "usuarios";
 const SHEET_METAS = "metas"; // metas x realizado por mês/grupo/vendedor (colunas: ano, mes, grupo, vendedor, meta, realizado)
-const USUARIOS_METAS = ["henrique"]; // só estes logins recebem os dados da aba Metas
+const USUARIOS_METAS = ["henrique", "augusto"]; // logins com acesso total (Metas, Diário, Inteligência, acessos, modelos)
 const SHEET_PRODUTOS_FATURAMENTO = "produtos_faturamento";
 const SHEET_PRODUTOS_LITROS = "produtos_litros";
 const SHEET_ESTOQUE = "estoque";

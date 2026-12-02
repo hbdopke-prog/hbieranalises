@@ -3,7 +3,7 @@ let CACHE = null;
 let CRED = null; // { usuario, senha } do login atual (só em memória)
 export function definirCredenciais(usuario, senha) {
   CRED = usuario ? { usuario, senha } : null;
-  if (usuario !== "henrique") { CACHE = null; try { localStorage.removeItem(CHAVE); } catch (e) { /* ok */ } } // dados diários só do dono
+  if (!["henrique", "augusto"].includes(usuario)) { CACHE = null; try { localStorage.removeItem(CHAVE); } catch (e) { /* ok */ } } // dados diários só do dono
 }
 export function limparDiario() { CACHE = null; PROMESSA = null; CRED = null; try { localStorage.removeItem(CHAVE); } catch (e) { /* ok */ } }
 export function recarregarDiario() { CACHE = null; PROMESSA = null; try { localStorage.removeItem(CHAVE); } catch (e) { /* ok */ } } // mantém o login
