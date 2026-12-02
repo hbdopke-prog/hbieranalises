@@ -14,6 +14,7 @@ const tdL = { ...td, textAlign: "left", whiteSpace: "normal" };
 const pill = (on, cor = OURO) => ({ background: on ? cor : "transparent", color: on ? "#0E1510" : "#ddd", border: `1px solid ${on ? cor : "#2E3831"}`, borderRadius: 20, padding: "5px 14px", fontWeight: 700, fontSize: 13, cursor: "pointer" });
 const hojeSP = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 const pctG = g => (g == null ? "—" : `${g >= 1 ? "+" : ""}${((g - 1) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
+const acerto = w => (w == null ? "—" : `${(Math.max(0, 1 - w) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
 const pctE = w => (w == null ? "—" : `${(w * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
 
 function Cartao({ rotulo, valor, nota, cor }) {
@@ -35,13 +36,14 @@ export default function ProjecaoProdutos({ gasUrl }) {
   const [nMeses, setNMeses] = useState(3);
   const [verTodos, setVerTodos] = useState(false);
   const [ajuda, setAjuda] = useState(false);
+  const [K, setK] = useState(4);
   useEffect(() => {
     let vivo = true;
     carregarDiario(gasUrl).then(j => { if (vivo) { setDados(j); setErro(""); } }).catch(e => { if (vivo && !dados) setErro(e.message); });
     return () => { vivo = false; };
   }, [gasUrl]);
 
-  const r = useMemo(() => (dados ? calcularProjecao({ dados, medida, nMeses, hoje: hojeSP() }) : null), [dados, medida, nMeses]);
+  const r = useMemo(() => (dados ? calcularProjecao({ dados, medida, nMeses, hoje: hojeSP(), K }) : null), [dados, medida, nMeses, K]);
   if (erro) return <div style={{ ...painel, color: "#f5a" }}>⚠️ {erro}</div>;
   if (!r) return <div style={{ ...painel, color: "#ddd" }}>Carregando dados do ERP…</div>;
 
@@ -59,8 +61,9 @@ export default function ProjecaoProdutos({ gasUrl }) {
       <td style={td}>{fmt(x.A)}</td>
       <td style={td}>{fmt(x.B)}</td>
       <td style={{ ...td, color: "#fff", fontWeight: 700 }}>{fmt(x.S)} <span style={{ color: OURO, fontSize: 11 }}>{x.usa === "A" ? "(ano)" : x.usa === "B" ? "(3m)" : ""}</span></td>
-      <td style={td}>{pctE(x.wapeA)}</td>
-      <td style={td}>{pctE(x.wapeB)}</td>
+      <td style={td} title={`erro ${pctE(x.wapeA)} · desvio ±${pctE(x.dpA)}`}>{acerto(x.wapeA)}</td>
+      <td style={td} title={`erro ${pctE(x.wapeB)} · desvio ±${pctE(x.dpB)}`}>{acerto(x.wapeB)}</td>
+      <td style={td}>{x.lo == null ? "—" : `${fmt(x.lo)} a ${fmt(x.hi)}`}</td>
     </tr>
   );
 
@@ -76,6 +79,8 @@ export default function ProjecaoProdutos({ gasUrl }) {
           {[1, 2, 3, 4, 6, 12].map(n => <button key={n} style={pill(nMeses === n)} onClick={() => setNMeses(n)}>{n} {n === 1 ? "mês" : "meses"}</button>)}
           <span style={{ color: CINZA, fontSize: 12, marginLeft: 8 }}>Medida</span>
           {[["litros", "Litros"], ["valor", "R$"]].map(([id, n]) => <button key={id} style={pill(medida === id, "#7CCB92")} onClick={() => setMedida(id)}>{n}</button>)}
+          <span style={{ color: CINZA, fontSize: 12, marginLeft: 8 }} title="Quantos meses passados entram no teste de acerto">Teste dos últimos</span>
+          {[4, 6, 12].map(n => <button key={n} style={pill(K === n, "#6EA8FE")} onClick={() => setK(n)}>{n} meses</button>)}
         </div>
         <div style={{ color: "#ddd", fontSize: 13, marginTop: 10 }}>
           Início: <b>{rotMes(meta.mesAtual)}</b> (em andamento). Já passaram <b>{meta.dPass}</b> de {meta.diasMes} dias (dados completos até {meta.cutoff.split("-").reverse().join("/")}); no ano passado esses dias foram <b>{fmtNum(meta.share * 100, 1)}%</b> do mês. O realizado do mês ({fmt(meta.realizado)}) é somado ao que falta vender (previsão × {fmtNum((1 - meta.share) * 100, 1)}%).
@@ -92,6 +97,9 @@ export default function ProjecaoProdutos({ gasUrl }) {
             <Item t="Sugerida">Entre os dois cálculos, é o que teria errado menos nos últimos {meta.K} meses. Aparece com "(ano)" ou "(3m)" para dizer qual foi escolhido. Cada produto, embalagem e o total têm a sua própria escolha.</Item>
             <Item t="O que é o erro histórico (Erro ano / Erro 3m)">
               É um teste de "e se eu tivesse feito essa previsão no passado?". Para cada um dos últimos {meta.K} meses fechados, o modelo faz de conta que não sabia o resultado, prevê o mês usando só o que existia até o mês anterior e compara com o que realmente vendeu. O erro é a soma das diferenças (sem sinal) dividida pelo total vendido nesses meses. Ex.: erro de 8% = em média a previsão errou 8% do volume, para mais ou para menos. <b>Menor = mais fiel.</b> "—" significa que o produto não tem histórico suficiente (precisa de pelo menos 2 meses comparáveis com o ano anterior).
+            </Item>
+            <Item t="Acerto, desvio padrão, viés e faixa">
+              <b>Acerto</b> = 100% − erro (ex.: erro 8% → acerto 92%). <b>Desvio padrão (±)</b> mede o quanto o erro varia de um mês para outro: se o desvio é ±6%, em geral a previsão ficou dentro de 6 pontos percentuais do real em cerca de 2 a cada 3 meses. É a <b>margem de erro</b> usada na <b>Faixa</b> (Sugerida ± desvio). <b>Viés</b> mostra a tendência: viés +5% = o cálculo costuma prever 5% acima do real; negativo = costuma prever abaixo. Com poucos meses de teste o desvio é pouco confiável, por isso dá para testar os últimos 4, 6 ou 12 meses (12 é o mais robusto, desde que haja histórico).
             </Item>
             <Item t="Como usar o erro">Se Erro ano é 5% e Erro 3m é 12%, o crescimento do ano vem acertando mais, então a Sugerida usa o ano. Se os dois erros forem altos (acima de uns 20%), o produto é irregular (sazonal, de evento ou pequeno) e a previsão vale pouco: olhe a faixa entre as duas previsões. Se as duas previsões forem parecidas, a incerteza é menor.</Item>
             <Item t="Dias que já passaram">Hoje já passaram {meta.dPass} de {meta.diasMes} dias do mês. O app olha quanto do mês do ano passado já tinha acontecido nesses mesmos dias ({fmtNum(meta.share * 100, 1)}%) e só projeta o restante. Fechamento = realizado + previsão × {fmtNum((1 - meta.share) * 100, 1)}%. Só entram dias completos (o dia de hoje fica de fora porque ainda está vendendo).</Item>
@@ -119,9 +127,9 @@ export default function ProjecaoProdutos({ gasUrl }) {
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>
-        <Cartao rotulo={`Sugerida · ${nomeModelo(total.usa)}`} valor={fmt(total.S)} cor={VERDE} nota={vsBase(total.S)} />
-        <Cartao rotulo="Ano até agora" valor={fmt(total.A)} nota={`crescimento ${pctG(total.gA)} · erro histórico ${pctE(total.wapeA)}`} />
-        <Cartao rotulo="Últimos 3 meses" valor={fmt(total.B)} nota={`crescimento ${pctG(total.gB)} · erro histórico ${pctE(total.wapeB)}`} />
+        <Cartao rotulo={`Sugerida · ${nomeModelo(total.usa)}`} valor={fmt(total.S)} cor={VERDE} nota={`${vsBase(total.S)}${total.lo != null ? ` · faixa ${fmt(total.lo)} a ${fmt(total.hi)} (±${fmtNum(total.dpS * 100, 1)}%)` : ""}`} />
+        <Cartao rotulo="Ano até agora" valor={fmt(total.A)} nota={`crescimento ${pctG(total.gA)} (acumulado do ano vs mesmo período do ano anterior) · acerto ${acerto(total.wapeA)} · desvio ±${pctE(total.dpA)} · viés ${pctG(total.viesA == null ? null : 1 + total.viesA)}`} />
+        <Cartao rotulo="Últimos 3 meses" valor={fmt(total.B)} nota={`crescimento ${pctG(total.gB)} (3 últimos meses fechados vs mesmos meses do ano anterior) · acerto ${acerto(total.wapeB)} · desvio ±${pctE(total.dpB)} · viés ${pctG(total.viesB == null ? null : 1 + total.viesB)}`} />
         <Cartao rotulo="Base ano anterior" valor={fmt(total.base)} nota={`mesmo período (${rotMes(r.meses[0])}${r.meses.length > 1 ? " a " + rotMes(r.meses[r.meses.length - 1]) : ""})`} />
       </div>
 
@@ -147,12 +155,12 @@ export default function ProjecaoProdutos({ gasUrl }) {
 
       <div style={painel}>
         <div style={{ color: "#fff", fontFamily: "'HB Titulo','Barlow Condensed',sans-serif", fontSize: 20, textTransform: "uppercase" }}>Por embalagem e por produto</div>
-        <div style={{ color: CINZA, fontSize: 12, margin: "4px 0 8px" }}>Soma do período projetado. "Erro" = quanto cada cálculo teria errado nos últimos {meta.K} meses (menor = mais fiel). Produtos sem base no ano anterior usam a média dos últimos 3 meses.</div>
+        <div style={{ color: CINZA, fontSize: 12, margin: "4px 0 8px" }}>Soma do período projetado. "Acerto" = 100% − erro que cada cálculo teve nos últimos {meta.K} meses (maior = mais fiel; passe o mouse para ver erro e desvio). "Faixa" = Sugerida ± 1 desvio padrão do erro. Produtos sem base no ano anterior usam a média dos últimos 3 meses.</div>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr>
-              <th style={{ ...th, textAlign: "left" }}>Produto</th><th style={th}>Base ano ant.</th><th style={th}>Cresc. ano</th><th style={th}>Cresc. 3m</th>
-              <th style={th}>Prev. ano</th><th style={th}>Prev. 3m</th><th style={th}>Sugerida</th><th style={th}>Erro ano</th><th style={th}>Erro 3m</th>
+              <th style={{ ...th, textAlign: "left" }}>Produto</th><th style={th}>Base ano ant.</th><th style={th} title="Acumulado do ano vs mesmo período do ano anterior">Cresc. ano vs ano ant.</th><th style={th} title="Últimos 3 meses fechados vs os mesmos 3 meses do ano anterior">Cresc. 3m vs ano ant.</th>
+              <th style={th}>Prev. ano</th><th style={th}>Prev. 3m</th><th style={th}>Sugerida</th><th style={th}>Acerto ano</th><th style={th}>Acerto 3m</th><th style={th}>Faixa (sugerida)</th>
             </tr></thead>
             <tbody>
               <Linha x={total} forte />

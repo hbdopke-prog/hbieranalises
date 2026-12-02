@@ -30,7 +30,16 @@ function backtest(s, mesAtual, K) {
     detalhe.push({ m, real, base, gA: ga, gB: gb, pA: base * clamp(ga), pB: base * clamp(gb) });
   }
   detalhe.reverse();
-  return n >= 2 && tot > 0 ? { wapeA: eA / tot, wapeB: eB / tot, n, detalhe } : { wapeA: null, wapeB: null, n, detalhe };
+  const est = f => { // erro % mês a mês: viés (média, + = previu acima) e desvio padrão
+    const e = detalhe.filter(d => d.real > 0).map(d => (d[f] - d.real) / d.real);
+    if (e.length < 2) return { vies: null, dp: null };
+    const mu = e.reduce((a, b) => a + b, 0) / e.length;
+    return { vies: mu, dp: Math.sqrt(e.reduce((a, b) => a + (b - mu) ** 2, 0) / (e.length - 1)) };
+  };
+  const eAx = est("pA"), eBx = est("pB");
+  return n >= 2 && tot > 0
+    ? { wapeA: eA / tot, wapeB: eB / tot, n, detalhe, viesA: eAx.vies, dpA: eAx.dp, viesB: eBx.vies, dpB: eBx.dp }
+    : { wapeA: null, wapeB: null, n, detalhe, viesA: null, dpA: null, viesB: null, dpB: null };
 }
 const escolhe = (gA, gB, bt) => {
   if (bt.wapeA != null) return bt.wapeB <= bt.wapeA ? "B" : "A";
@@ -74,7 +83,8 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4 }) {
       A += porMes[m].A; B += porMes[m].B;
     }
     const usa = escolhe(gA, gB, bt);
-    return { nome, emb, gA, gB, ...bt, usa, base, A, B, S: usa === "A" ? A : B, porMes, novo: !meses.some(m => get(s, addMes(m, -12)) > 0) };
+    const dpS = usa === "A" ? bt.dpA : bt.dpB, S0 = usa === "A" ? A : B;
+    return { nome, emb, gA, gB, ...bt, usa, base, A, B, S: S0, dpS, lo: dpS == null ? null : S0 * Math.max(0, 1 - dpS), hi: dpS == null ? null : S0 * (1 + dpS), porMes, novo: !meses.some(m => get(s, addMes(m, -12)) > 0) };
   };
 
   const prods = [];
@@ -92,7 +102,8 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4 }) {
     const porMes = {};
     let A = 0, B = 0;
     for (const m of meses) { porMes[m] = { A: lista.reduce((a, r) => a + r.porMes[m].A, 0), B: lista.reduce((a, r) => a + r.porMes[m].B, 0) }; A += porMes[m].A; B += porMes[m].B; }
-    return { ...g, A, B, S: g.usa === "A" ? A : B, porMes };
+    const S0 = g.usa === "A" ? A : B;
+    return { ...g, A, B, S: S0, lo: g.dpS == null ? null : S0 * Math.max(0, 1 - g.dpS), hi: g.dpS == null ? null : S0 * (1 + g.dpS), porMes };
   };
   const grupos = ["Chope", "Pet", "Outros"].map(e => agrega(prods.filter(r => r.emb === e), grupoSer[e], e));
   const total = agrega(prods, totSer, "Total");
