@@ -25,12 +25,12 @@ function LinhaClima({ clima, chave, agr }) {
     </div>
   );
 }
-function TooltipDiario({ active, payload, label, fmtMed, comparar, agr, clima }) {
+function TooltipDiario({ refNome, active, payload, label, fmtMed, comparar, agr, clima }) {
   if (!active || !payload || !payload.length) return null;
   const row = payload[0].payload || {};
   return (
     <div style={{ background: "#0E1510", border: "1px solid #2E3831", color: "#fff", borderRadius: 6, padding: "8px 12px", fontSize: 13, maxWidth: 520 }}>
-      <div style={{ fontWeight: 700, marginBottom: 4 }}>{label}{row.rotAnt && comparar ? ` (ano ant.: ${row.rotAnt})` : ""}</div>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>{label}{row.rotAnt && comparar ? ` (${refNome}: ${row.rotAnt})` : ""}</div>
       {payload.map(p => {
         const ant = p.dataKey === "ant";
         return (
@@ -40,6 +40,11 @@ function TooltipDiario({ active, payload, label, fmtMed, comparar, agr, clima })
           </div>
         );
       })}
+      {comparar && row.ant != null && row.v != null && (
+        <div style={{ marginTop: 4, fontWeight: 700, color: row.ant > 0 ? (row.v >= row.ant ? "#3FAE5F" : "#E10600") : "#8a948d" }}>
+          Variação: {row.ant > 0 ? fmtPct(row.v / row.ant - 1) : `sem base no ${refNome}`}
+        </div>
+      )}
     </div>
   );
 }
@@ -107,6 +112,15 @@ function deslocaAno(iso, agr) { // mesmo período do ano anterior (alinhado por 
   return addDias(iso, -364);
 }
 
+const REFS = { ano: "ano anterior", mes: "mês anterior", periodo: "período anterior" };
+function shiftMes(iso) { const [a, m, d] = iso.split("-").map(Number); const u = new Date(Date.UTC(a, m - 2, 1)); const max = new Date(Date.UTC(u.getUTCFullYear(), u.getUTCMonth() + 1, 0)).getUTCDate(); return toISO(new Date(Date.UTC(u.getUTCFullYear(), u.getUTCMonth(), Math.min(d, max)))); }
+function faixaRef(ini, fim, agr, ref) { // período de referência da comparação
+  const n = Math.round((toD(fim) - toD(ini)) / 86400000);
+  if (ref === "mes") { const i2 = shiftMes(ini); return agr === "mes" ? [i2, shiftMes(fim)] : [i2, addDias(i2, n)]; }
+  if (ref === "periodo") return [addDias(ini, -(n + 1)), addDias(ini, -1)];
+  return [deslocaAno(ini, agr), deslocaAno(fim, agr)];
+}
+
 const painel = { background: "#15201A", border: "1px solid #2E3831", borderRadius: 10, padding: "14px 16px", marginBottom: 18 };
 const th = { textAlign: "right", padding: "7px 8px", color: OURO, fontSize: 11, textTransform: "uppercase", letterSpacing: 0.3, borderBottom: "1px solid #2E3831", whiteSpace: "nowrap", background: "#111812", position: "sticky", top: 0 };
 const td = { textAlign: "right", padding: "6px 8px", color: "#ddd", fontSize: 13, borderBottom: "1px solid #232D26", whiteSpace: "nowrap" };
@@ -157,6 +171,8 @@ export default function DiarioTab({ gasUrl }) {
   const [clientesSel, setClientesSel] = useState([]); // índices
   const [busca, setBusca] = useState("");
   const [comparar, setComparar] = useState(true);
+  const [ref, setRef] = useState("ano"); // referência da comparação: ano | mes | periodo
+  const refNome = REFS[ref];
   const [mostraClima, setMostraClima] = useState(false);
   const [climaDia, setClimaDia] = useState(() => climaDiarioEmCache());
   const [erroClima, setErroClima] = useState("");
@@ -229,7 +245,7 @@ export default function DiarioTab({ gasUrl }) {
   const calc = useMemo(() => {
     if (!dados || !ini || !fim || ini > fim) return null;
     const atual = serie(ini, fim);
-    const ant = comparar ? serie(deslocaAno(ini, agr), deslocaAno(fim, agr)) : [];
+    const ant = comparar ? serie(...faixaRef(ini, fim, agr, ref)) : [];
     const pick = o => (medida === "valor" ? o.valor : medida === "litros" ? o.litros : o.un);
     const grafico = atual.map((o, k) => ({ ...o, v: pick(o), ant: ant[k] ? pick(ant[k]) : null, rotAnt: ant[k] ? ant[k].rotulo : "", chaveAnt: ant[k] ? ant[k].chave : null }));
     // totais do período (clientes distintos de verdade)
@@ -262,7 +278,7 @@ export default function DiarioTab({ gasUrl }) {
       }
     }
     if (comparar) {
-      const i2 = deslocaAno(ini, agr), f2 = deslocaAno(fim, agr);
+      const [i2, f2] = faixaRef(ini, fim, agr, ref);
       for (const l of dados.linhas) {
         if (l[0] < i2 || l[0] > f2 || !passa(l)) continue;
         const fx = meta.fam[l[1]];
@@ -283,7 +299,7 @@ export default function DiarioTab({ gasUrl }) {
     if (comparar && ant.length) { valorAnt = ant.reduce((s, o) => s + pick(o), 0); litrosAnt = ant.reduce((s, o) => s + o.litros, 0); }
     const total = medida === "valor" ? valor : medida === "litros" ? litros : un;
     return { grafico, tabela: atual, porFaixa, pontosMapa, temCidade, rank, det, valor, litros, un, ped, nCli: Object.keys(cli).length, melhor, pior, pick, total, valorAnt, litrosAnt };
-  }, [dados, ini, fim, agr, medida, comparar, passa, meta]);
+  }, [dados, ini, fim, agr, medida, comparar, ref, passa, meta]);
 
   const unid = medida === "valor" ? "R$" : medida === "litros" ? "L" : "un";
   const fmtMed = v => (medida === "valor" ? fmtMoeda(v) : medida === "litros" ? `${fmtNum(v)} L` : `${fmtNum(v)} un`);
@@ -340,8 +356,11 @@ export default function DiarioTab({ gasUrl }) {
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}><span style={{ color: "#8a948d", fontSize: 12 }}>Exibir</span>
             {[["valor", "Valor"], ["litros", "Litros"], ["un", "Unidades"]].map(([id, n]) => <button key={id} style={pill(medida === id, "#7CCB92")} onClick={() => setMedida(id)}>{n}</button>)}</div>
           <label style={{ color: "#ddd", fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
-            <input type="checkbox" checked={comparar} onChange={e => setComparar(e.target.checked)} /> Comparar com o ano anterior
+            <input type="checkbox" checked={comparar} onChange={e => setComparar(e.target.checked)} /> Comparar com
           </label>
+          {comparar && <select value={ref} onChange={e => setRef(e.target.value)} style={{ background: "#0E1510", color: "#fff", border: "1px solid #2E3831", borderRadius: 6, padding: "4px 8px", fontSize: 13 }}>
+            <option value="ano">Ano anterior</option><option value="mes">Mês anterior</option><option value="periodo">Período anterior</option>
+          </select>}
           <label style={{ color: "#ddd", fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }} title="Mostra o clima de Santa Cruz do Sul no dia ou na semana ao passar o mouse nos gráficos">
             <input type="checkbox" checked={mostraClima} onChange={e => setMostraClima(e.target.checked)} /> 🌡️ Clima no gráfico{mostraClima && !climaDia && !erroClima ? " (carregando…)" : ""}
           </label>
@@ -389,9 +408,9 @@ export default function DiarioTab({ gasUrl }) {
         <>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>
             <Cartao rotulo={medida === "valor" ? "Faturamento" : medida === "litros" ? "Litros" : "Unidades (PET)"} valor={fmtMed(calc.total)} cor={VERDE}
-              nota={calc.valorAnt != null ? (calc.valorAnt > 0 ? `${fmtPct(calc.total / calc.valorAnt - 1)} vs mesmo período do ano anterior` : "sem dados no ano anterior") : `${dataBR(ini)} a ${dataBR(fim)}`} />
+              nota={calc.valorAnt != null ? (calc.valorAnt > 0 ? `${fmtPct(calc.total / calc.valorAnt - 1)} vs ${ref === "ano" ? "mesmo período do ano anterior" : refNome}` : `sem dados no ${refNome}`) : `${dataBR(ini)} a ${dataBR(fim)}`} />
             {medida !== "litros" && <Cartao rotulo="Litros" valor={`${fmtNum(calc.litros)} L`} cor={VERDE}
-              nota={calc.litrosAnt != null ? (calc.litrosAnt > 0 ? `${fmtPct(calc.litros / calc.litrosAnt - 1)} vs mesmo período do ano anterior` : "sem dados no ano anterior") : `${dataBR(ini)} a ${dataBR(fim)}`} />}
+              nota={calc.litrosAnt != null ? (calc.litrosAnt > 0 ? `${fmtPct(calc.litros / calc.litrosAnt - 1)} vs ${ref === "ano" ? "mesmo período do ano anterior" : refNome}` : `sem dados no ${refNome}`) : `${dataBR(ini)} a ${dataBR(fim)}`} />}
             <Cartao rotulo="Pedidos" valor={fmtNum(calc.ped)} nota={`${fmtNum(calc.nCli)} clientes ativos`} />
             <Cartao rotulo="Ticket médio / pedido" valor={calc.ped ? fmtMoeda(calc.valor / calc.ped) : "—"} nota={calc.ped ? `${fmtNum(calc.litros / calc.ped, 0)} L por pedido` : ""} />
             <Cartao rotulo={`Melhor ${agr === "dia" ? "dia" : agr === "semana" ? "semana" : "mês"}`} valor={calc.melhor ? fmtMed(calc.pick(calc.melhor)) : "—"} nota={calc.melhor ? `${calc.melhor.rotulo}${medida !== "litros" ? ` · ${fmtNum(calc.melhor.litros)} L` : ""}` : "(exclui o período em andamento)"} />
@@ -400,17 +419,17 @@ export default function DiarioTab({ gasUrl }) {
 
           <Secao titulo={`${tituloAgr} · ${medida === "valor" ? "Valor cobrado" : medida === "litros" ? "Litros" : "Unidades"}`}
             direita={<div style={{ display: "flex", gap: 6 }}>{[["valor", "R$"], ["litros", "Litros"]].map(([id, n]) => <button key={id} style={pill(medida === id, "#7CCB92")} onClick={() => setMedida(id)}>{n}</button>)}</div>}
-            sub={agr !== "mes" ? "O último período pode estar incompleto (em andamento). Ano anterior alinhado pelo mesmo dia da semana (364 dias antes)." : "O último mês pode estar incompleto (em andamento)."}>
+            sub={agr !== "mes" ? "O último período pode estar incompleto (em andamento). " + (!comparar ? "" : ref === "ano" ? "Ano anterior alinhado pelo mesmo dia da semana (364 dias antes)." : ref === "mes" ? "Mês anterior: mesmas datas um mês antes." : "Período anterior: mesmo número de dias imediatamente antes.") : "O último mês pode estar incompleto (em andamento)."}>
             <div style={{ width: "100%", height: 360 }}>
               <ResponsiveContainer>
                 <ComposedChart data={calc.grafico} margin={{ top: 10, right: 16, left: 4, bottom: 4 }}>
                   <CartesianGrid stroke="#2E3831" strokeDasharray="3 3" />
                   <XAxis dataKey="rotulo" stroke="#8a948d" tick={{ fontSize: 11 }} interval="preserveStartEnd" minTickGap={14} />
                   <YAxis stroke="#8a948d" tick={{ fontSize: 11 }} tickFormatter={fmtEixo} width={64} />
-                  <Tooltip content={<TooltipDiario fmtMed={fmtMed} comparar={comparar} agr={agr} clima={mostraClima ? climaDia : null} />} />
+                  <Tooltip content={<TooltipDiario refNome={refNome} fmtMed={fmtMed} comparar={comparar} agr={agr} clima={mostraClima ? climaDia : null} />} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Bar dataKey="v" name="Período" fill={VERDE} radius={[3, 3, 0, 0]} />
-                  {comparar && <Line dataKey="ant" name="Ano anterior" stroke={OURO} strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls />}
+                  {comparar && <Line dataKey="ant" name={refNome[0].toUpperCase() + refNome.slice(1)} stroke={OURO} strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls />}
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
@@ -419,7 +438,7 @@ export default function DiarioTab({ gasUrl }) {
           <Secao titulo="Por categoria" sub="Mesmas faixas da aba Global, respeitando os filtros e o período escolhidos.">
             <div style={{ overflow: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                <thead><tr>{["Categoria", unid === "R$" ? "Valor" : unid === "L" ? "Litros" : "Unidades", "% do total", comparar ? "Δ vs ano anterior" : null, "Pedidos", "Clientes"].filter(Boolean).map((h, i) => <th key={h} style={{ textAlign: i === 0 ? "left" : "right", padding: "7px 8px", color: OURO, fontSize: 11, textTransform: "uppercase", borderBottom: "1px solid #2E3831" }}>{h}</th>)}</tr></thead>
+                <thead><tr>{["Categoria", unid === "R$" ? "Valor" : unid === "L" ? "Litros" : "Unidades", "% do total", comparar ? `Δ vs ${refNome}` : null, "Pedidos", "Clientes"].filter(Boolean).map((h, i) => <th key={h} style={{ textAlign: i === 0 ? "left" : "right", padding: "7px 8px", color: OURO, fontSize: 11, textTransform: "uppercase", borderBottom: "1px solid #2E3831" }}>{h}</th>)}</tr></thead>
                 <tbody>
                   {calc.porFaixa.map(f => {
                     const tot = calc.porFaixa.reduce((a, x) => a + x.v, 0) || 1;
