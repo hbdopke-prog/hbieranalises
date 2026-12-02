@@ -22,7 +22,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v11.07";
+const APP_VERSION = "v11.08";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -30,6 +30,7 @@ const DiarioTab = lazy(() => import("./DiarioTab.jsx"));
 const InteligenciaTab = lazy(() => import("./InteligenciaTab.jsx"));
 const ClimaPorMes = lazy(() => import("./ClimaGlobal.jsx").then(m => ({ default: m.ClimaPorMes })));
 const CorrelacaoClima = lazy(() => import("./ClimaGlobal.jsx").then(m => ({ default: m.CorrelacaoClima })));
+const ProjecaoProdutos = lazy(() => import("./ProjecaoProdutos.jsx"));
 const MetasTab = lazy(() => import("./MetasTab.jsx")); // aba Metas só é baixada quando o henrique abre
 
 const MESES = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
@@ -8201,6 +8202,7 @@ export default function App() {
   const veDiario = loginDigitado === "henrique"; // aba Diário/Semanal: só o henrique
   const veSomentePlanejamento = ["henrique", "augusto"].includes(loginDigitado); // aba Planejamento restrita aos logins henrique e augusto
   const [tab, setTab] = useState("cliente");
+  const [projModo, setProjModo] = useState("produto");
 
   const [status, setStatus] = useState("loading"); // loading | error | ready
   const [erroMsg, setErroMsg] = useState("");
@@ -8374,7 +8376,7 @@ export default function App() {
                 </button>
                 {veSomentePlanejamento && (
                 <button onClick={() => setTab("planejamento")} style={tabStyle(tab === "planejamento")}>
-                  <Factory size={14} /> Planejamento
+                  <Factory size={14} /> Planejamento de Produção
                 </button>)}
                 <button onClick={() => setTab("positivacao")} style={tabStyle(tab === "positivacao")}>
                   <Trophy size={14} /> Positivação
@@ -8411,7 +8413,16 @@ export default function App() {
               {tab === "planejamento" && veSomentePlanejamento && <PlanejamentoProducao />}
               {tab === "positivacao" && <PositivacaoTab />}
               {tab === "estoque" && <EstoqueTab />}
-              {tab === "projecao" && <ProjecaoVendasTab />}
+              {tab === "projecao" && veDiario && (
+                <div className="no-print" style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+                  <button onClick={() => setProjModo("produto")} style={tabStyle(projModo === "produto")}>Modelo por produto</button>
+                  <button onClick={() => setProjModo("novos")} style={tabStyle(projModo === "novos")}>Novos PDVs (anterior)</button>
+                </div>
+              )}
+              {tab === "projecao" && veDiario && projModo === "produto" && (
+                <Suspense fallback={<div style={{ color: "#aaa", padding: 20 }}>Carregando…</div>}><ProjecaoProdutos gasUrl={GAS_URL} /></Suspense>
+              )}
+              {tab === "projecao" && !(veDiario && projModo === "produto") && <ProjecaoVendasTab />}
               {tab === "global" && isAdmin && <GlobalTab />}
               {tab === "globalclima" && isAdmin && <GlobalTab clima />}
               {tab === "novos" && (
