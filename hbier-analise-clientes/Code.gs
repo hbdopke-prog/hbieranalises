@@ -1,8 +1,9 @@
 /**
  * HBier - Análise de Clientes
  * Backend (Google Apps Script)
- * Versão: v4.8
+ * Versão: v4.9
  *
+ * v4.9 - Produções: o status vem do código (STATUS_COD: FN finalizada, EP em produção, EA em aberto, IA iniciada); o texto de STATUS vem do histórico e não é confiável.
  * v4.8 - Produções em andamento (aba "ERP_producoes", enviada pelo robô: produto, qtde, status, equipamento/tanque, fim_producao, lote) entram no GET como "producoes" e contam como estoque a caminho na Projeção.
  * v4.7 - Modelos de projeção salvos com nome (aba "modelos_projecao"; ações "modelosProjecao" e "salvarModelosProjecao", só para o dono).
  * v4.6 - Mapas por bairro: aba "pdv_bairro" (nome_norm, bairro, cidade) liga o cliente do ERP ao bairro (Santa Cruz); cada cliente do Diário traz o bairro como 6º campo ([cod, nome, grupo, cidade, uf, bairro]).
@@ -227,7 +228,10 @@ function lerProducoesERP_(ss) {
   const out = [];
   for (let i = 1; i < v.length; i++) {
     const r = v[i];
-    const st = String(g(r, "status")).trim().toUpperCase();
+    const cod = String(g(r, "status_cod")).trim().toUpperCase();
+    const MAPA_ST = { FN: "FINALIZADA", EP: "EM PRODUCAO", EA: "EM ABERTO", IA: "INICIADA" };
+    const st = (MAPA_ST[cod] || String(g(r, "status")).trim().toUpperCase());
+    if (cod === "FN" || cod === "CA" || cod === "CN" || cod === "CC") continue;
     if (/FINALIZ|CANCEL/.test(st)) continue;
     const produto = String(g(r, "produto")).trim();
     const q = numeroBR(g(r, "qtde"));
