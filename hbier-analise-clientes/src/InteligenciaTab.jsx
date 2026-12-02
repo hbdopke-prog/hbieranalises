@@ -127,6 +127,7 @@ function calcRisco(dados, base, ate) {
   const out = [];
   dados.clientes.forEach((c, ci) => {
     const mp = base.dias[ci]; if (!mp.size) return;
+    if (/EVENTO/.test(famDoGrupo(c[2]))) return; // clientes de eventos são sazonais: nunca entram como "em risco/perdido"
     const datas = [...mp.keys()].sort();
     if (datas.length < 3) return; // sem histórico suficiente para saber o ritmo
     const gaps = []; for (let i = 1; i < datas.length; i++) gaps.push(diasEntre(datas[i - 1], datas[i]));
@@ -169,7 +170,7 @@ function Risco({ dados, base, ate }) {
         <Cartao rotulo="Perdidos" valor={porStatus("Perdido").length} nota="mais de 180 dias sem comprar" cor={CINZA} />
         <Cartao rotulo="Receita mensal em jogo" valor={fmtMoeda(soma)} nota={`${lista.length} clientes no filtro (média 12 meses)`} />
       </div>
-      <Secao titulo="Clientes em risco" sub="Compara há quantos dias o cliente não compra com o intervalo normal entre as compras dele (mediana das últimas 8). Só entram clientes com 3+ dias de compra e faturamento nos últimos 12 meses." direita={<button style={btn} onClick={exportar}>📊 Exportar Excel</button>}>
+      <Secao titulo="Clientes em risco" sub="Compara há quantos dias o cliente não compra com o intervalo normal entre as compras dele (mediana das últimas 8). Só entram clientes com 3+ dias de compra e faturamento nos últimos 12 meses. Clientes dos grupos de eventos ficam de fora, porque compram por temporada." direita={<button style={btn} onClick={exportar}>📊 Exportar Excel</button>}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", marginBottom: 12 }}>
           {["Atenção", "Crítico", "Perdido"].map(s => <button key={s} style={pill(status.includes(s), COR_STATUS[s])} onClick={() => tog(s)}>{s}</button>)}
           <select style={inp} value={vend} onChange={e => setVend(e.target.value)}><option value="">Todos os vendedores</option>{vendedores.map(v => <option key={v} value={v}>{v}</option>)}</select>
