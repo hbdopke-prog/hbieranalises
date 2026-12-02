@@ -22,7 +22,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v11.01";
+const APP_VERSION = "v11.02";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -8256,8 +8256,46 @@ export default function App() {
     carregarDados(true);
   }, []);
 
+  // v11.02: puxar a tela para baixo (no topo) atualiza os dados sem sair da sessão
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [puxar, setPuxar] = useState(0); // 0..1 progresso do gesto; 2 = atualizando
+  const atualizarRef = useRef(null);
+  atualizarRef.current = () => {
+    setPuxar(2);
+    limparDiario();
+    setRefreshKey(k => k + 1);
+    carregarDados(true);
+    setTimeout(() => setPuxar(0), 1500);
+  };
+  useEffect(() => {
+    let y0 = null, dy = 0;
+    const LIM = 90;
+    const ini = e => { y0 = (window.scrollY <= 0 && e.touches.length === 1) ? e.touches[0].clientY : null; dy = 0; };
+    const mov = e => {
+      if (y0 === null) return;
+      dy = e.touches[0].clientY - y0;
+      if (dy <= 0 || window.scrollY > 0) { if (dy <= 0) { y0 = null; setPuxar(0); } return; }
+      setPuxar(Math.min(dy / LIM, 1));
+    };
+    const fim = () => {
+      if (y0 !== null && dy >= LIM) atualizarRef.current(); else setPuxar(p => (p === 2 ? p : 0));
+      y0 = null; dy = 0;
+    };
+    window.addEventListener("touchstart", ini, { passive: true });
+    window.addEventListener("touchmove", mov, { passive: true });
+    window.addEventListener("touchend", fim, { passive: true });
+    return () => { window.removeEventListener("touchstart", ini); window.removeEventListener("touchmove", mov); window.removeEventListener("touchend", fim); };
+  }, []);
+
   return (
     <div style={{ fontFamily: "'Barlow', system-ui, -apple-system, sans-serif", background: "#0E1510", minHeight: 600, padding: 20, borderRadius: 14 }}>
+      {puxar > 0 && (
+        <div style={{ position: "fixed", top: 8, left: 0, right: 0, textAlign: "center", zIndex: 9999, pointerEvents: "none" }}>
+          <span style={{ background: "#C99700", color: "#0E1510", fontWeight: 800, fontSize: 13, padding: "6px 14px", borderRadius: 20, opacity: puxar === 2 ? 1 : 0.4 + 0.6 * puxar }}>
+            {puxar === 2 ? "Atualizando…" : puxar >= 1 ? "Solte para atualizar" : "↓ Puxe para atualizar"}
+          </span>
+        </div>
+      )}
       <style>{`
         .spin { animation: spin 1s linear infinite; }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
@@ -8301,7 +8339,7 @@ export default function App() {
           )}
 
           {status === "ready" && contexto && (
-            <DataContext.Provider value={contexto}>
+            <DataContext.Provider value={contexto} key={refreshKey}>
               <div className="no-print" style={{ display: "flex", flexWrap: "wrap", columnGap: 16, rowGap: 4, marginBottom: 22, borderBottom: "1px solid #232D26" }}>
                 <button onClick={() => setTab("cliente")} style={tabStyle(tab === "cliente")}>
                   <Search size={14} /> Cliente
