@@ -49,6 +49,23 @@ export default function AcompanhamentoPlano({ ac, nome, nMeses, fmt, onRecongela
         <button style={pill(false, "#6EA8FE")} onClick={onRecongelar} title="Refaz o plano com as vendas até hoje e fixa a partir de hoje">🔒 Recongelar plano hoje</button>
       </div>
       {msg && <div style={{ color: CINZA, fontSize: 12, marginTop: 4 }}>{msg}</div>}
+      {(() => {
+        const fut = pm.status === "futuro";
+        const r = pm.status === "fechado" ? (t.plano > 0 ? t.real / t.plano : null) : t.ritmo;
+        const cor = fut ? CINZA : corRitmo(r);
+        const txt = fut ? "Mês ainda não começou" : r == null ? "Sem base" : r >= 1 ? (pm.status === "fechado" ? "Plano atingido" : "No ritmo do plano") : r >= 0.9 ? "Atenção: um pouco atrás" : "Atrás do plano";
+        const sub = fut ? `Plano ${fmt(t.plano)}` : pm.status === "fechado" ? `mês fechado · realizado ${fmt(t.real)} de ${fmt(t.plano)}` : `esperado até ontem ${fmtNum(pm.share * 100)}% · ${r != null && r >= 1 ? "à frente" : "atrás"} ${fmt(Math.abs(t.real - t.esperado))} · precisa de ${fmt(t.porDia)} por dia útil`;
+        return (
+          <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", margin: "12px 0 4px", padding: "12px 16px", borderRadius: 10, background: cor + "1F", border: `2px solid ${cor}` }}>
+            <div style={{ width: 22, height: 22, borderRadius: "50%", background: cor, boxShadow: `0 0 12px ${cor}` }} />
+            <div style={{ color: cor, fontSize: 38, fontWeight: 900, lineHeight: 1 }}>{fut || t.pct == null ? "—" : `${fmtNum(t.pct * 100)}%`}</div>
+            <div>
+              <div style={{ color: "#fff", fontSize: 16, fontWeight: 800 }}>{txt} <span style={{ color: CINZA, fontWeight: 600, fontSize: 13 }}>· {rotMes(pm.mes)} · do plano realizado</span></div>
+              <div style={{ color: "#ddd", fontSize: 12, marginTop: 2 }}>{sub}</div>
+            </div>
+          </div>
+        );
+      })()}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "10px 0" }}>
         {ac.porMes.map(x => <button key={x.mes} style={pill(x.mes === pm.mes)} onClick={() => setMesSel(x.mes)}>{rotMes(x.mes)}{x.status === "atual" ? " (atual)" : x.status === "fechado" ? " ✓" : ""}</button>)}
       </div>
