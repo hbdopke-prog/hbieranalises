@@ -1,0 +1,76 @@
+// v11.21: acompanhamento de uma projeção salva dentro da aba Diário/Semanal (plano congelado x realizado).
+import React, { useState } from "react";
+
+const OURO = "#C99700", VERDE = "#3FAE5F", VERMELHO = "#E10600", CINZA = "#8a948d";
+const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+const rotMes = ch => `${MESES[+ch.slice(5) - 1]}/${ch.slice(2, 4)}`;
+const fmtNum = (v, d = 0) => (v == null || !isFinite(v) ? "—" : v.toLocaleString("pt-BR", { maximumFractionDigits: d, minimumFractionDigits: d }));
+const dBR = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
+const corRitmo = x => (x == null ? CINZA : x >= 1 ? VERDE : x >= 0.9 ? OURO : VERMELHO);
+const painel = { background: "#15201A", border: "1px solid #3A5A44", borderRadius: 10, padding: "14px 16px", marginBottom: 18 };
+const th = { textAlign: "right", padding: "7px 8px", color: OURO, fontSize: 11, textTransform: "uppercase", letterSpacing: 0.3, borderBottom: "1px solid #2E3831", whiteSpace: "nowrap" };
+const td = { textAlign: "right", padding: "6px 8px", color: "#ddd", fontSize: 13, borderBottom: "1px solid #232D26", whiteSpace: "nowrap" };
+const tdL = { ...td, textAlign: "left", whiteSpace: "normal" };
+const pill = (on, cor = OURO) => ({ background: on ? cor : "transparent", color: on ? "#0E1510" : "#ddd", border: `1px solid ${on ? cor : "#2E3831"}`, borderRadius: 20, padding: "5px 14px", fontWeight: 700, fontSize: 12, cursor: "pointer" });
+
+function Mini({ rotulo, valor, nota, cor }) {
+  return (
+    <div style={{ background: "#0F1812", borderRadius: 8, padding: "10px 12px", flex: "1 1 150px", border: "1px solid #2E3831" }}>
+      <div style={{ color: OURO, fontSize: 10, textTransform: "uppercase", letterSpacing: 0.4 }}>{rotulo}</div>
+      <div style={{ color: cor || "#fff", fontSize: 20, fontWeight: 800, margin: "4px 0 2px" }}>{valor}</div>
+      {nota && <div style={{ color: CINZA, fontSize: 11 }}>{nota}</div>}
+    </div>
+  );
+}
+
+export default function AcompanhamentoPlano({ ac, nome, nMeses, fmt, onRecongelar, msg }) {
+  const [mesSel, setMesSel] = useState("");
+  const [abertos, setAbertos] = useState({});
+  const pm = ac.porMes.find(x => x.mes === mesSel) || ac.porMes.find(x => x.status === "atual") || ac.porMes[0];
+  const t = pm.total;
+  const linha = (x, nivel, chave) => (
+    <tr key={chave} style={{ background: nivel === 0 ? "#1B2820" : nivel === 1 ? "#18231C" : "transparent", cursor: nivel === 1 ? "pointer" : "default" }} onClick={nivel === 1 ? () => setAbertos(a => ({ ...a, [x.nome]: !a[x.nome] })) : undefined}>
+      <td style={{ ...tdL, fontWeight: nivel < 2 ? 700 : 400, paddingLeft: 8 + nivel * 14 }}>{nivel === 1 ? (abertos[x.nome] ? "▾ " : "▸ ") : ""}{x.nome}</td>
+      <td style={td}>{fmt(x.plano)}</td>
+      <td style={td}>{fmt(x.real)}</td>
+      <td style={td}>{pm.status === "futuro" ? "—" : fmt(x.esperado)}</td>
+      <td style={{ ...td, color: corRitmo(x.ritmo), fontWeight: 700 }}>{x.pct == null ? "—" : `${fmtNum(x.pct * 100)}%`}</td>
+      <td style={td}>{fmt(x.falta)}</td>
+      <td style={{ ...td, color: "#fff", fontWeight: 700 }}>{x.porDia == null ? "—" : fmt(x.porDia)}</td>
+    </tr>
+  );
+  return (
+    <div style={painel}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        <div>
+          <div style={{ color: "#fff", fontFamily: "'HB Titulo','Barlow Condensed',sans-serif", fontSize: 22, letterSpacing: 0.6, textTransform: "uppercase" }}>📈 Acompanhamento da projeção · {nome}</div>
+          <div style={{ color: CINZA, fontSize: 12 }}>Plano congelado em {dBR(ac.dataPlano)} (projeção Sugerida daquele dia, {nMeses} {nMeses === 1 ? "mês" : "meses"}, empresa toda nas embalagens marcadas) · realizado até {dBR(ac.cutoff)} · "por dia útil" = segunda a sexta restantes no mês.</div>
+        </div>
+        <button style={pill(false, "#6EA8FE")} onClick={onRecongelar} title="Refaz o plano com as vendas até hoje e fixa a partir de hoje">🔒 Recongelar plano hoje</button>
+      </div>
+      {msg && <div style={{ color: CINZA, fontSize: 12, marginTop: 4 }}>{msg}</div>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "10px 0" }}>
+        {ac.porMes.map(x => <button key={x.mes} style={pill(x.mes === pm.mes)} onClick={() => setMesSel(x.mes)}>{rotMes(x.mes)}{x.status === "atual" ? " (atual)" : x.status === "fechado" ? " ✓" : ""}</button>)}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+        <Mini rotulo={`Plano ${rotMes(pm.mes)}`} valor={fmt(t.plano)} nota={`${pm.diasUteisMes} dias úteis · ${fmt(t.plano / (pm.diasUteisMes || 1))} por dia útil`} />
+        <Mini rotulo="Realizado" valor={fmt(t.real)} cor={corRitmo(pm.status === "futuro" ? null : t.ritmo)} nota={t.pct == null ? "" : `${fmtNum(t.pct * 100)}% do plano`} />
+        {pm.status === "atual" && <Mini rotulo="Esperado até ontem" valor={fmt(t.esperado)} nota={`${fmtNum(pm.share * 100)}% do mês pelo ritmo do ano passado${t.ritmo == null ? "" : t.ritmo >= 1 ? " · à frente" : ` · atrás ${fmt(t.esperado - t.real)}`}`} cor={corRitmo(t.ritmo)} />}
+        <Mini rotulo="Falta vender" valor={fmt(t.falta)} nota={pm.status === "fechado" ? (t.falta > 0 ? "mês fechado abaixo do plano" : "plano atingido") : `em ${pm.diasRest} dias úteis`} />
+        {pm.status !== "fechado" && <Mini rotulo="Necessário por dia útil" valor={t.porDia == null ? "—" : fmt(t.porDia)} cor="#fff" nota={pm.status === "atual" && t.porDia != null ? `vs plano original ${fmt(t.plano / (pm.diasUteisMes || 1))}/dia` : ""} />}
+      </div>
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr>
+            <th style={{ ...th, textAlign: "left" }}>Embalagem / produto</th><th style={th}>Plano</th><th style={th}>Realizado</th><th style={th} title="Quanto do plano já deveria ter saído, pelo ritmo do mesmo mês do ano anterior">Esperado até ontem</th><th style={th}>% do plano</th><th style={th}>Falta vender</th><th style={th}>Necessário / dia útil</th>
+          </tr></thead>
+          <tbody>
+            {pm.grupos.map(g => [linha(g, 1, g.nome), ...(abertos[g.nome] ? g.prods.map(x => linha(x, 2, g.nome + x.nome)) : [])])}
+            {linha(t, 0, "total")}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ color: CINZA, fontSize: 11, marginTop: 6 }}>Clique na embalagem para ver os produtos. Cor: verde = no ritmo ou à frente; amarelo = até 10% atrás; vermelho = mais de 10% atrás do esperado. Os filtros de grupo, vendedor e cliente não se aplicam ao plano (a projeção é da empresa toda).</div>
+    </div>
+  );
+}

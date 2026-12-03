@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState, lazy, Suspense } from "react";
-import { carregarDiario, diarioEmCache } from "./diarioData.js";
+import { carregarDiario, diarioEmCache, carregarModelos, gravarModelos, modelosLocais } from "./diarioData.js";
+import { acompanharPlano } from "./projecaoModelo.js";
+import AcompanhamentoPlano from "./AcompanhamentoPlano.jsx";
 import { carregarClimaDiario, climaDiarioEmCache, resumoClima } from "./climaData.js";
 const MapaCalor = lazy(() => import("./MapaCalor.jsx"));
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
@@ -163,6 +165,12 @@ export default function DiarioTab({ gasUrl }) {
   const [erro, setErro] = useState("");
   const [agr, setAgr] = useState("dia");
   const [atalhoSel, setAtalhoSel] = useState("hoje");
+  // projeção salva para acompanhar (v11.21)
+  const [modelos, setModelos] = useState(() => modelosLocais());
+  const [planoId, setPlanoId] = useState(() => { try { return localStorage.getItem("hbier_diario_plano") || ""; } catch (e) { return ""; } });
+  const [msgPlano, setMsgPlano] = useState("");
+  useEffect(() => { carregarModelos(gasUrl).then(setModelos).catch(() => {}); }, [gasUrl]);
+  useEffect(() => { try { localStorage.setItem("hbier_diario_plano", planoId); } catch (e) { /* ok */ } }, [planoId]);
   const [medida, setMedida] = useState("valor");
   const [ini, setIni] = useState("");
   const [fim, setFim] = useState("");
@@ -302,6 +310,32 @@ export default function DiarioTab({ gasUrl }) {
     return { grafico, tabela: atual, porFaixa, pontosMapa, temCidade, rank, det, valor, litros, un, ped, nCli: Object.keys(cli).length, melhor, pior, pick, total, valorAnt, litrosAnt };
   }, [dados, ini, fim, agr, medida, comparar, ref, passa, meta]);
 
+  const modeloPlano = modelos.find(m => m.id === planoId) || null;
+  const dataPlanoDe = m => { const c = m.config || {}; if (c.dataPlano) return c.dataPlano; const t = m.atualizadoEm || m.criadoEm; return t ? new Date(t).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : ""; };
+  const ac = useMemo(() => {
+    if (!dados || !modeloPlano || medida === "unidades") return null;
+    const c = modeloPlano.config || {};
+    const hj = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    try { return acompanharPlano({ dados, medida, nMeses: c.nMeses || 3, K: c.K || 4, dataPlano: dataPlanoDe(modeloPlano), hoje: hj, embs }); } catch (e) { return null; }
+  }, [dados, modeloPlano, medida, embs]);
+  const graficoPlano = useMemo(() => {
+    if (!calc) return [];
+    if (!ac) return calc.grafico;
+    return calc.grafico.map(o => {
+      const de = iniDoBucket(o.chave, agr), ate = fimDoBucket(o.chave, agr);
+      let soma = 0, tem = false;
+      for (let d = de; d <= ate; d = addDias(d, 1)) { const v = ac.metaDia(d); if (v != null) { soma += v; tem = true; } }
+      return { ...o, meta: tem && (agr !== "dia" || soma > 0) ? soma : null }; // no dia a dia, fim de semana fica sem meta
+    });
+  }, [calc, ac, agr]);
+  function recongelarPlano() {
+    if (!modeloPlano) return;
+    const hj = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    const lista = modelos.map(m => (m.id === modeloPlano.id ? { ...m, config: { ...(m.config || {}), dataPlano: hj }, atualizadoEm: new Date().toISOString() } : m));
+    setModelos(lista); setMsgPlano("Salvando…");
+    gravarModelos(gasUrl, lista).then(() => setMsgPlano("✔ Plano recongelado com a projeção de hoje.")).catch(e => setMsgPlano("⚠️ " + e.message));
+  }
+
   const unid = medida === "valor" ? "R$" : medida === "litros" ? "L" : "un";
   const fmtMed = v => (medida === "valor" ? fmtMoeda(v) : medida === "litros" ? `${fmtNum(v)} L` : `${fmtNum(v)} un`);
   const fmtEixo = v => (medida === "valor" ? `R$${fmtNum(v / 1000)}k` : v >= 1000 ? `${fmtNum(v / 1000, 1)}k` : fmtNum(v));
@@ -373,6 +407,14 @@ export default function DiarioTab({ gasUrl }) {
           <span style={{ color: "#8a948d", fontSize: 12 }}>até</span><input type="date" style={inp} value={fim} min={ini} onChange={e => { setFim(e.target.value); setAtalhoSel(""); }} />
           {[["hoje", "Hoje"], ["ontem", "Ontem"], ["semana", "Semana atual"], ["15", "Últimos 15 dias"], ["30", "Últimos 30 dias"], ["90", "12 semanas"], ["mes", "Mês atual"], ["ano", "Ano atual"], ["tudo", "Tudo"]].map(([id, n]) => <button key={id} style={{ ...btn, fontSize: 11, padding: "4px 10px", ...(atalhoSel === id ? { background: "#C99700", color: "#111", borderColor: "#C99700" } : {}) }} onClick={() => atalho(id)}>{n}</button>)}
         </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
+          <span style={{ color: "#8a948d", fontSize: 12 }}>📈 Acompanhar projeção</span>
+          <select style={inp} value={planoId} onChange={e => { setPlanoId(e.target.value); setMsgPlano(""); }}>
+            <option value="">{modelos.length ? "Nenhuma" : "Nenhuma projeção salva"}</option>
+            {modelos.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
+          </select>
+          {modeloPlano && medida === "unidades" && <span style={{ color: "#ffb4a8", fontSize: 12 }}>O plano é em R$ ou Litros — troque o Exibir para ver o acompanhamento.</span>}
+        </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 10 }}>
           <span style={{ color: "#8a948d", fontSize: 12, marginRight: 4 }}>Grupo</span>
           {FAMILIAS.map(f => <button key={f.id} style={pill(fams.includes(f.id), VERDE)} onClick={() => alterna(fams, setFams, f.id)}>{f.nome}</button>)}
@@ -419,18 +461,21 @@ export default function DiarioTab({ gasUrl }) {
             <Cartao rotulo={`Pior ${agr === "dia" ? "dia" : agr === "semana" ? "semana" : "mês"}`} valor={calc.pior ? fmtMed(calc.pick(calc.pior)) : "—"} nota={calc.pior ? `${calc.pior.rotulo}${medida !== "litros" ? ` · ${fmtNum(calc.pior.litros)} L` : ""}` : ""} cor={VERMELHO} />
           </div>
 
+          {ac && <AcompanhamentoPlano ac={ac} nome={modeloPlano.nome} nMeses={(modeloPlano.config || {}).nMeses || 3} fmt={fmtMed} onRecongelar={recongelarPlano} msg={msgPlano} />}
+
           <Secao titulo={`${tituloAgr} · ${medida === "valor" ? "Valor cobrado" : medida === "litros" ? "Litros" : "Unidades"}`}
             direita={<div style={{ display: "flex", gap: 6 }}>{[["valor", "R$"], ["litros", "Litros"]].map(([id, n]) => <button key={id} style={pill(medida === id, "#7CCB92")} onClick={() => setMedida(id)}>{n}</button>)}</div>}
             sub={agr !== "mes" ? "O último período pode estar incompleto (em andamento). " + (!comparar ? "" : ref === "ano" ? "Ano anterior alinhado pelo mesmo dia da semana (364 dias antes)." : ref === "mes" ? "Mês anterior: mesmas datas um mês antes." : "Período anterior: mesmo número de dias imediatamente antes.") : "O último mês pode estar incompleto (em andamento)."}>
             <div style={{ width: "100%", height: 360 }}>
               <ResponsiveContainer>
-                <ComposedChart data={calc.grafico} margin={{ top: 10, right: 16, left: 4, bottom: 4 }}>
+                <ComposedChart data={graficoPlano} margin={{ top: 10, right: 16, left: 4, bottom: 4 }}>
                   <CartesianGrid stroke="#2E3831" strokeDasharray="3 3" />
                   <XAxis dataKey="rotulo" stroke="#8a948d" tick={{ fontSize: 11 }} interval="preserveStartEnd" minTickGap={14} />
                   <YAxis stroke="#8a948d" tick={{ fontSize: 11 }} tickFormatter={fmtEixo} width={64} />
                   <Tooltip content={<TooltipDiario refNome={refNome} fmtMed={fmtMed} comparar={comparar} agr={agr} clima={mostraClima ? climaDia : null} />} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Bar dataKey="v" name="Período" fill={VERDE} radius={[3, 3, 0, 0]} />
+                  {ac && <Line dataKey="meta" name="Meta do plano" stroke="#6EA8FE" strokeWidth={2} strokeDasharray="2 3" dot={false} connectNulls={false} />}
                   {comparar && <Line dataKey="ant" name={refNome[0].toUpperCase() + refNome.slice(1)} stroke={OURO} strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls />}
                 </ComposedChart>
               </ResponsiveContainer>

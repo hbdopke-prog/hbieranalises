@@ -164,3 +164,49 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque =
   }));
   return { prods, grupos, total, grafico, meses, estInfo, petSim, meta: { mesAtual, dPass, diasMes: diasNoMes(mesAtual), share, cutoff, hoje, K, realizado: get(totSer, mesAtual) } };
 }
+
+// v11.21: acompanhamento (aba Diário/Semanal) de um plano congelado. O plano é a projeção recalculada só com as vendas até dataPlano
+// (mesmo resultado que o modelo mostrava naquele dia). Compara com o realizado até ontem.
+const diasUteis = (de, ate) => { let n = 0; for (let d = de; d <= ate; d = addDia(d, 1)) { const w = new Date(d + "T12:00:00Z").getUTCDay(); if (w >= 1 && w <= 5) n++; } return n; };
+export function acompanharPlano({ dados, medida, nMeses, K = 4, dataPlano, hoje, embs = null }) {
+  const plano = calcularProjecao({ dados, medida, nMeses, hoje: dataPlano, K });
+  const idx = medida === "valor" ? 6 : 5;
+  const cutoff = dados.ate >= hoje ? addDia(hoje, -1) : dados.ate; // até ontem (dias completos)
+  const meses = plano.meses, mesCut = hoje.slice(0, 7); // mês corrente = mês de hoje (mesmo se o ERP estiver atrasado)
+  const iProd = {}; dados.produtos.forEach((n, i) => { iProd[n] = i; });
+  const real = {}, diaAnt = {};
+  const mesesAnt = new Set(meses.map(m => addMes(m, -12)));
+  for (const l of dados.linhas) {
+    const iso = l[0], ch = iso.slice(0, 7), v = l[idx];
+    if (iso <= cutoff && meses.includes(ch)) { const k = l[2] + "|" + ch; real[k] = (real[k] || 0) + v; }
+    if (mesesAnt.has(ch)) { const a = diaAnt[ch] || (diaAnt[ch] = new Array(32).fill(0)); a[+iso.slice(8)] += v; }
+  }
+  const porMes = meses.map(m => {
+    const fim = `${m}-${pad(diasNoMes(m))}`;
+    let share, diasRest;
+    if (m < mesCut) { share = 1; diasRest = 0; }
+    else if (m > mesCut) { share = 0; diasRest = diasUteis(`${m}-01`, fim); }
+    else {
+      const dia = cutoff.slice(0, 7) === m ? +cutoff.slice(8) : 0, a = diaAnt[addMes(m, -12)];
+      const t = a ? a.reduce((x, y) => x + y, 0) : 0;
+      share = t > 0 ? a.slice(1, dia + 1).reduce((x, y) => x + y, 0) / t : dia / diasNoMes(m);
+      const de = addDia(cutoff, 1) > `${m}-01` ? addDia(cutoff, 1) : `${m}-01`;
+      diasRest = diasUteis(de, fim);
+    }
+    const linha = (nome, emb, pl, re) => {
+      const esp = pl * share, falta = Math.max(0, pl - re);
+      return { nome, emb, plano: pl, real: re, esperado: esp, pct: pl > 0 ? re / pl : null, ritmo: esp > 0 ? re / esp : null, falta, porDia: diasRest > 0 ? falta / diasRest : null };
+    };
+    const prods = plano.prods.filter(r => !embs || embs.includes(r.emb.toLowerCase())).map(r => {
+      const pm = r.porMes[m]; const pl = r.usa === "A" ? pm.A : pm.B;
+      return linha(r.nome, r.emb, pl, real[iProd[r.nome] + "|" + m] || 0);
+    }).filter(x => x.plano > 0 || x.real > 0).sort((a, b) => b.plano - a.plano);
+    const soma = (lista, nome, emb) => linha(nome, emb, lista.reduce((a, x) => a + x.plano, 0), lista.reduce((a, x) => a + x.real, 0));
+    const grupos = ["Chope", "Pet", "Outros"].map(e => ({ ...soma(prods.filter(x => x.emb === e), e, e), prods: prods.filter(x => x.emb === e) })).filter(g => g.prods.length);
+    const du = diasUteis(`${m}-01`, fim);
+    return { mes: m, share, diasRest, diasUteisMes: du, status: m < mesCut ? "fechado" : m > mesCut ? "futuro" : "atual", total: soma(prods, "Total", "Total"), grupos };
+  });
+  // meta diária: plano do mês ÷ dias úteis do mês, só de segunda a sexta
+  const metaDia = iso => { const pm = porMes.find(x => x.mes === iso.slice(0, 7)); if (!pm || !pm.diasUteisMes) return null; const w = new Date(iso + "T12:00:00Z").getUTCDay(); return w >= 1 && w <= 5 ? pm.total.plano / pm.diasUteisMes : 0; };
+  return { dataPlano, cutoff, meses, porMes, metaDia };
+}
