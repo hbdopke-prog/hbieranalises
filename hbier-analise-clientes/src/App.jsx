@@ -22,7 +22,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v11.17";
+const APP_VERSION = "v11.18";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -8345,66 +8345,30 @@ export default function App() {
 
           {status === "ready" && contexto && (
             <DataContext.Provider value={contexto} key={refreshKey}>
-              <div className="no-print" style={{ display: "flex", flexWrap: "wrap", columnGap: 16, rowGap: 4, marginBottom: 22, borderBottom: "1px solid #232D26" }}>
-                <button onClick={() => setTab("cliente")} style={tabStyle(tab === "cliente")}>
-                  <Search size={14} /> Cliente
-                </button>
-                <button onClick={() => setTab("comparacao")} style={tabStyle(tab === "comparacao")}>
-                  <GitCompareArrows size={14} /> Comparação
-                </button>
-                <button onClick={() => setTab("clienteAnalitico")} style={tabStyle(tab === "clienteAnalitico")}>
-                  <Users size={14} /> Cliente Analítico
-                </button>
-                <button onClick={() => setTab("dashboard")} style={tabStyle(tab === "dashboard")}>
-                  <LayoutDashboard size={14} /> Canais
-                </button>
-                <button onClick={() => setTab("novos")} style={tabStyle(tab === "novos")}>
-                  <Users size={14} /> Novos Clientes
-                </button>
-                {veDiario && (
-                  <button onClick={() => setTab("diario")} style={tabStyle(tab === "diario")}>
-                    <Calendar size={14} /> Diário/Semanal
-                  </button>
-                )}
-                {veDiario && (
-                  <button onClick={() => setTab("inteligencia")} style={tabStyle(tab === "inteligencia")}>
-                    <Users size={14} /> Inteligência
-                  </button>
-                )}
-                <button onClick={() => setTab("mes")} style={tabStyle(tab === "mes")}>
-                  <Calendar size={14} /> Top Clientes
-                </button>
-                <button onClick={() => setTab("produtos")} style={tabStyle(tab === "produtos")}>
-                  <Package size={14} /> Produtos
-                </button>
-                {veSomentePlanejamento && (
-                <button onClick={() => setTab("planejamento")} style={tabStyle(tab === "planejamento")}>
-                  <Factory size={14} /> Planejamento de Produção
-                </button>)}
-                <button onClick={() => setTab("positivacao")} style={tabStyle(tab === "positivacao")}>
-                  <Trophy size={14} /> Positivação
-                </button>
-                <button onClick={() => setTab("estoque")} style={tabStyle(tab === "estoque")}>
-                  <Boxes size={14} /> Estoque
-                </button>
-                <button onClick={() => setTab("projecao")} style={tabStyle(tab === "projecao")}>
-                  <TrendingUp size={14} /> Projeção
-                </button>
-                {isAdmin && (
-                  <button onClick={() => setTab("global")} style={tabStyle(tab === "global")}>
-                    <Globe size={14} /> Global
-                  </button>
-                )}
-                {isAdmin && (
-                  <button onClick={() => setTab("globalclima")} style={tabStyle(tab === "globalclima")}>
-                    <Globe size={14} /> Global/Climática
-                  </button>
-                )}
-                {veMetas && (
-                  <button onClick={() => setTab("metas")} style={tabStyle(tab === "metas")}>
-                    <Target size={14} /> Metas
-                  </button>
-                )}
+              <div className="no-print" style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 22 }}>
+                {[
+                  { nome: "Vendas e metas", cor: "#C99700", abas: [
+                    veDiario && ["diario", Calendar, "Diário/Semanal"], veMetas && ["metas", Target, "Metas"], ["projecao", TrendingUp, "Projeção"], ["comparacao", GitCompareArrows, "Comparação"], veDiario && ["inteligencia", Users, "Inteligência"],
+                  ] },
+                  { nome: "Clientes", cor: "#4A9FE0", abas: [
+                    ["cliente", Search, "Cliente"], ["clienteAnalitico", Users, "Cliente Analítico"], ["mes", Calendar, "Top Clientes"], ["novos", Users, "Novos Clientes"], ["positivacao", Trophy, "Positivação"], ["dashboard", LayoutDashboard, "Canais"],
+                  ] },
+                  { nome: "Produtos e produção", cor: "#3FAE5F", abas: [
+                    ["produtos", Package, "Produtos"], ["estoque", Boxes, "Estoque"], veSomentePlanejamento && ["planejamento", Factory, "Planejamento de Produção"],
+                  ] },
+                  { nome: "Mercado", cor: "#A07CE0", abas: [
+                    isAdmin && ["global", Globe, "Global"], isAdmin && ["globalclima", Globe, "Global/Climática"],
+                  ] },
+                ].map(g => ({ ...g, abas: g.abas.filter(Boolean) })).filter(g => g.abas.length).map(g => (
+                  <div key={g.nome} style={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 14, rowGap: 2, padding: "2px 12px", borderRadius: 10, background: g.cor + "14", borderLeft: `3px solid ${g.cor}` }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.6, textTransform: "uppercase", color: g.cor, minWidth: 118 }}>{g.nome}</span>
+                    {g.abas.map(([id, Icone, rotulo]) => (
+                      <button key={id} onClick={() => setTab(id)} style={tabStyle(tab === id, g.cor)}>
+                        <Icone size={14} /> {rotulo}
+                      </button>
+                    ))}
+                  </div>
+                ))}
               </div>
 
               {tab === "cliente" && <ClienteDashboard />}
@@ -8456,12 +8420,11 @@ export default function App() {
   );
 }
 
-function tabStyle(ativo) {
+function tabStyle(ativo, cor = "#C99700") {
   return {
     background: "transparent", border: "none", cursor: "pointer",
-    color: ativo ? "#C99700" : "#888", fontSize: 14, fontWeight: 600,
-    padding: "8px 4px", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap",
-    borderBottom: ativo ? "2px solid #C99700" : "2px solid transparent",
-    marginBottom: -1,
+    color: ativo ? cor : "#9aa39d", fontSize: 14, fontWeight: 600,
+    padding: "7px 4px", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap",
+    borderBottom: ativo ? `2px solid ${cor}` : "2px solid transparent",
   };
 }

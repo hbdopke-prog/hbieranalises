@@ -161,7 +161,8 @@ async function baixarExcel(abas) {
 export default function DiarioTab({ gasUrl }) {
   const [dados, setDados] = useState(() => diarioEmCache());
   const [erro, setErro] = useState("");
-  const [agr, setAgr] = useState("semana");
+  const [agr, setAgr] = useState("dia");
+  const [atalhoSel, setAtalhoSel] = useState("hoje");
   const [medida, setMedida] = useState("valor");
   const [ini, setIni] = useState("");
   const [fim, setFim] = useState("");
@@ -188,8 +189,8 @@ export default function DiarioTab({ gasUrl }) {
     const aplicar = (j, manterFiltros) => {
       setDados(j);
       if (manterFiltros) return;
-      const f = j.ate || (j.linhas.length ? j.linhas[j.linhas.length - 1][0] : "");
-      setFim(f); setIni(f ? addDias(f, -83) : "");
+      const d0 = new Date(); const hj = `${d0.getFullYear()}-${pad2(d0.getMonth() + 1)}-${pad2(d0.getDate())}`;
+      setIni(hj); setFim(hj); setAgr("dia"); setAtalhoSel("hoje"); // abre em Dia + Hoje
     };
     const local = diarioEmCache();
     if (local) aplicar(local, false);
@@ -308,6 +309,7 @@ export default function DiarioTab({ gasUrl }) {
 
   function atalho(tipo) {
     if (!dados) return;
+    setAtalhoSel(tipo);
     const d0 = new Date(); const hoje = `${d0.getFullYear()}-${pad2(d0.getMonth() + 1)}-${pad2(d0.getDate())}`;
     if (tipo === "hoje" || tipo === "ontem") {
       const dia = tipo === "hoje" ? hoje : addDias(hoje, -1);
@@ -367,9 +369,9 @@ export default function DiarioTab({ gasUrl }) {
           {erroClima && <span style={{ color: "#ffb4a8", fontSize: 12 }}>⚠️ {erroClima}</span>}
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
-          <span style={{ color: "#8a948d", fontSize: 12 }}>De</span><input type="date" style={inp} value={ini} min={meta.min} onChange={e => setIni(e.target.value)} />
-          <span style={{ color: "#8a948d", fontSize: 12 }}>até</span><input type="date" style={inp} value={fim} min={ini} onChange={e => setFim(e.target.value)} />
-          {[["hoje", "Hoje"], ["ontem", "Ontem"], ["semana", "Semana atual"], ["15", "Últimos 15 dias"], ["30", "Últimos 30 dias"], ["90", "12 semanas"], ["mes", "Mês atual"], ["ano", "Ano atual"], ["tudo", "Tudo"]].map(([id, n]) => <button key={id} style={{ ...btn, fontSize: 11, padding: "4px 10px" }} onClick={() => atalho(id)}>{n}</button>)}
+          <span style={{ color: "#8a948d", fontSize: 12 }}>De</span><input type="date" style={inp} value={ini} min={meta.min} onChange={e => { setIni(e.target.value); setAtalhoSel(""); }} />
+          <span style={{ color: "#8a948d", fontSize: 12 }}>até</span><input type="date" style={inp} value={fim} min={ini} onChange={e => { setFim(e.target.value); setAtalhoSel(""); }} />
+          {[["hoje", "Hoje"], ["ontem", "Ontem"], ["semana", "Semana atual"], ["15", "Últimos 15 dias"], ["30", "Últimos 30 dias"], ["90", "12 semanas"], ["mes", "Mês atual"], ["ano", "Ano atual"], ["tudo", "Tudo"]].map(([id, n]) => <button key={id} style={{ ...btn, fontSize: 11, padding: "4px 10px", ...(atalhoSel === id ? { background: "#C99700", color: "#111", borderColor: "#C99700" } : {}) }} onClick={() => atalho(id)}>{n}</button>)}
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 10 }}>
           <span style={{ color: "#8a948d", fontSize: 12, marginRight: 4 }}>Grupo</span>
