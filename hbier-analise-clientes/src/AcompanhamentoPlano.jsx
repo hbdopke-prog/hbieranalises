@@ -46,7 +46,7 @@ export default function AcompanhamentoPlano({ ac, ac2, nome, nMeses, fmt, fmt2, 
       <td style={td}>{cel(x, "plano", fmt(x.plano))}</td>
       <td style={td}>{cel(x, "real", fmt(x.real))}</td>
       <td style={td}>{pm.status === "futuro" ? "—" : cel(x, "esperado", fmt(x.esperado))}</td>
-      <td style={{ ...td, color: corRitmo(x.ritmo), fontWeight: 700 }}>{x.pct == null ? "—" : `${fmtNum(x.pct * 100)}%`}{(() => { const f2 = fmt2; const y = pm2 && (x === t ? t2 : pm2.grupos.flatMap(g => [g, ...g.prods]).find(q => q.nome === x.nome)); return y && y.pct != null && f2 ? <div style={{ color: "#9fd0ff", fontSize: 11 }}>{fmtNum(y.pct * 100)}% vol.</div> : null; })()}</td>
+      <td style={{ ...td, color: corRitmo(x.ritmo), fontWeight: 700 }}>{x.pct == null ? "—" : `${fmtNum(x.pct * 100)}%`}{(() => { const f2 = fmt2; const y = pm2 && (x === t ? t2 : pm2.grupos.flatMap(g => [g, ...g.prods]).find(q => q.nome === x.nome)); return y && y.pct != null && f2 ? <div style={{ color: "#9fd0ff", fontSize: 11 }}>{fmtNum(y.pct * 100)}% {String(f2(1)).includes("L") ? "vol." : "R$"}</div> : null; })()}</td>
       <td style={td}>{cel(x, "falta", fmt(x.falta))}</td>
       <td style={{ ...td, color: "#fff", fontWeight: 700 }}>{x.porDia == null ? "—" : cel(x, "porDia", fmt(x.porDia))}</td>
     </tr>
