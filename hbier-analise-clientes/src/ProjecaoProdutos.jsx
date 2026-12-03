@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import { carregarDiario, diarioEmCache, carregarModelos, gravarModelos, modelosLocais } from "./diarioData.js";
-import { calcularProjecao, acompanharPlano } from "./projecaoModelo.js";
+import { calcularProjecao } from "./projecaoModelo.js";
 
 const OURO = "#C99700", VERDE = "#3FAE5F", VERMELHO = "#E10600", CINZA = "#8a948d";
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -27,64 +27,6 @@ function Cartao({ rotulo, valor, nota, cor }) {
   );
 }
 
-const dataSP = iso => (iso ? new Date(iso).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : "");
-const dBR = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
-const corRitmo = x => (x == null ? CINZA : x >= 1 ? VERDE : x >= 0.9 ? OURO : VERMELHO);
-
-function AcompanhamentoPlano({ dados, modelo, medida, fmt, onRecongelar }) {
-  const c = modelo.config || {};
-  const dataPlano = c.dataPlano || dataSP(modelo.atualizadoEm || modelo.criadoEm);
-  const ac = useMemo(() => (dados && dataPlano ? acompanharPlano({ dados, medida, nMeses: c.nMeses || 3, K: c.K || 4, dataPlano, hoje: hojeSP() }) : null), [dados, medida, c.nMeses, c.K, dataPlano]);
-  const [mesSel, setMesSel] = useState("");
-  const [abertos, setAbertos] = useState({});
-  if (!ac) return null;
-  const pm = ac.porMes.find(x => x.mes === mesSel) || ac.porMes.find(x => x.status === "atual") || ac.porMes[0];
-  const t = pm.total;
-  const linha = (x, nivel, chave) => (
-    <tr key={chave} style={{ background: nivel === 0 ? "#1B2820" : nivel === 1 ? "#18231C" : "transparent", cursor: nivel === 1 ? "pointer" : "default" }} onClick={nivel === 1 ? () => setAbertos(a => ({ ...a, [x.nome]: !a[x.nome] })) : undefined}>
-      <td style={{ ...tdL, fontWeight: nivel < 2 ? 700 : 400, paddingLeft: 8 + nivel * 14 }}>{nivel === 1 ? (abertos[x.nome] ? "▾ " : "▸ ") : ""}{x.nome}</td>
-      <td style={td}>{fmt(x.plano)}</td>
-      <td style={td}>{fmt(x.real)}</td>
-      <td style={td}>{pm.status === "futuro" ? "—" : fmt(x.esperado)}</td>
-      <td style={{ ...td, color: corRitmo(x.ritmo), fontWeight: 700 }}>{x.pct == null ? "—" : `${fmtNum(x.pct * 100, 0)}%`}</td>
-      <td style={td}>{fmt(x.falta)}</td>
-      <td style={{ ...td, color: "#fff", fontWeight: 700 }}>{x.porDia == null ? "—" : fmt(x.porDia)}</td>
-    </tr>
-  );
-  return (
-    <div style={{ ...painel, borderColor: "#3A5A44" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-        <div>
-          <div style={{ color: "#fff", fontFamily: "'HB Titulo','Barlow Condensed',sans-serif", fontSize: 20, letterSpacing: 0.6, textTransform: "uppercase" }}>📈 Acompanhamento do plano · {modelo.nome}</div>
-          <div style={{ color: CINZA, fontSize: 12 }}>Plano congelado em {dBR(ac.dataPlano)} (projeção Sugerida daquele dia, {c.nMeses || 3} {(c.nMeses || 3) === 1 ? "mês" : "meses"}) · realizado até {dBR(ac.cutoff)} · "necessário por dia" em dias úteis (seg a sex) restantes.</div>
-        </div>
-        <button style={pill(false, "#6EA8FE")} onClick={onRecongelar} title="Recalcula o plano com as vendas até hoje e fixa a partir de hoje">🔒 Recongelar plano hoje</button>
-      </div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "10px 0" }}>
-        {ac.porMes.map(x => <button key={x.mes} style={pill(x.mes === pm.mes)} onClick={() => setMesSel(x.mes)}>{rotMes(x.mes)}{x.status === "atual" ? " (atual)" : x.status === "fechado" ? " ✓" : ""}</button>)}
-      </div>
-      <div style={{ color: "#ddd", fontSize: 13, marginBottom: 10 }}>
-        {pm.status === "futuro" ? <>Mês ainda não começou. Plano: <b>{fmt(t.plano)}</b> · {pm.diasRest} dias úteis → <b>{fmt(t.porDia)}</b> por dia.</>
-          : <>Realizado <b style={{ color: corRitmo(t.ritmo) }}>{t.pct == null ? "—" : fmtNum(t.pct * 100, 0) + "%"}</b> do plano
-            {pm.status === "atual" ? <> · esperado até aqui {fmtNum(pm.share * 100, 0)}% ({fmt(t.esperado)}){t.ritmo == null ? "" : t.ritmo >= 1 ? <> · <span style={{ color: VERDE }}>à frente do ritmo</span></> : <> · <span style={{ color: corRitmo(t.ritmo) }}>atrás do ritmo em {fmt(t.esperado - t.real)}</span></>} · faltam <b>{fmt(t.falta)}</b> em {pm.diasRest} dias úteis → <b>{fmt(t.porDia)}</b> por dia</> : <> · mês fechado{t.falta > 0 ? ` · ficou faltando ${fmt(t.falta)}` : " · plano atingido"}</>}
-          </>}
-      </div>
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr>
-            <th style={{ ...th, textAlign: "left" }}>Embalagem / produto</th><th style={th}>Plano</th><th style={th}>Realizado</th><th style={th} title="Quanto do plano já deveria ter saído, pelo ritmo do mesmo mês do ano anterior">Esperado até ontem</th><th style={th}>% do plano</th><th style={th}>Falta vender</th><th style={th}>Necessário / dia útil</th>
-          </tr></thead>
-          <tbody>
-            {pm.grupos.map(g => [linha(g, 1, g.nome), ...(abertos[g.nome] ? g.prods.map(x => linha(x, 2, g.nome + x.nome)) : [])])}
-            {linha(t, 0, "total")}
-          </tbody>
-        </table>
-      </div>
-      <div style={{ color: CINZA, fontSize: 11, marginTop: 6 }}>Clique na embalagem para ver os produtos. Cor do %: verde = no ritmo ou à frente; amarelo = até 10% atrás; vermelho = mais de 10% atrás do esperado.</div>
-    </div>
-  );
-}
-
 function Item({ t, children }) { return <div style={{ marginBottom: 10 }}><div style={{ color: "#fff", fontWeight: 700 }}>{t}</div><div>{children}</div></div>; }
 
 export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes }) {
@@ -106,7 +48,7 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
   const [msgModelo, setMsgModelo] = useState("");
   const [confirmaExcluir, setConfirmaExcluir] = useState(false);
   useEffect(() => { carregarModelos(gasUrl).then(setModelos).catch(e => setMsgModelo(e.message)); }, [gasUrl]);
-  const cfgAtual = () => ({ nMeses, medida, K, usarEstoque, dataPlano: hojeSP() }); // salvar = congela o plano no dia
+  const cfgAtual = () => ({ nMeses, medida, K, usarEstoque });
   const persistir = lista => { setModelos(lista); gravarModelos(gasUrl, lista).then(() => setMsgModelo("✔ Salvo na planilha (disponível em qualquer aparelho).")).catch(e => setMsgModelo("⚠️ " + e.message)); };
   function salvarModelo() {
     const nome = nomeMod.trim(); if (!nome) { setMsgModelo("Dê um nome ao modelo."); return; }
@@ -126,12 +68,6 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
     if (!confirmaExcluir) { setConfirmaExcluir(true); return; }
     persistir(modelos.filter(m => m.id !== abertoId)); setAbertoId(""); setNomeMod(""); setConfirmaExcluir(false);
   }
-  function recongelar() {
-    if (!abertoId) return;
-    persistir(modelos.map(m => (m.id === abertoId ? { ...m, config: { ...(m.config || {}), dataPlano: hojeSP() }, atualizadoEm: new Date().toISOString() } : m)));
-    setMsgModelo("Plano recongelado com a projeção de hoje.");
-  }
-  const modeloAberto = modelos.find(m => m.id === abertoId);
   const estMap = useMemo(() => { const m = {}; Object.keys(estoquePorProduto || {}).forEach(k => { m[String(k).toUpperCase().replace(/\s+/g, " ").trim()] = estoquePorProduto[k]; }); return m; }, [estoquePorProduto]);
   useEffect(() => {
     let vivo = true;
@@ -277,8 +213,6 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
           </div>
         )}
       </div>
-
-      {modeloAberto && <AcompanhamentoPlano dados={dados} modelo={modeloAberto} medida={medida} fmt={fmt} onRecongelar={recongelar} />}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>
         <Cartao rotulo={`Sugerida · ${nomeModelo(total.usa)}`} valor={fmt(total.S)} cor={VERDE} nota={`${vsBase(total.S)}${total.lo != null ? ` · faixa ${fmt(total.lo)} a ${fmt(total.hi)} (±${fmtNum(total.dpS * 100, 1)}%)` : ""}`} />
