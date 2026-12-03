@@ -318,6 +318,13 @@ export default function DiarioTab({ gasUrl }) {
     const hj = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
     try { return acompanharPlano({ dados, medida, nMeses: c.nMeses || 3, K: c.K || 4, dataPlano: dataPlanoDe(modeloPlano), hoje: hj, embs }); } catch (e) { return null; }
   }, [dados, modeloPlano, medida, embs]);
+  const medida2 = medida === "valor" ? "litros" : "valor"; // a outra medida, mostrada junto (volume ↔ faturamento)
+  const ac2 = useMemo(() => {
+    if (!dados || !modeloPlano || medida === "unidades") return null;
+    const c = modeloPlano.config || {};
+    const hj = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    try { return acompanharPlano({ dados, medida: medida2, nMeses: c.nMeses || 3, K: c.K || 4, dataPlano: dataPlanoDe(modeloPlano), hoje: hj, embs }); } catch (e) { return null; }
+  }, [dados, modeloPlano, medida, medida2, embs]);
   const graficoPlano = useMemo(() => {
     if (!calc) return [];
     if (!ac) return calc.grafico;
@@ -461,7 +468,7 @@ export default function DiarioTab({ gasUrl }) {
             <Cartao rotulo={`Pior ${agr === "dia" ? "dia" : agr === "semana" ? "semana" : "mês"}`} valor={calc.pior ? fmtMed(calc.pick(calc.pior)) : "—"} nota={calc.pior ? `${calc.pior.rotulo}${medida !== "litros" ? ` · ${fmtNum(calc.pior.litros)} L` : ""}` : ""} cor={VERMELHO} />
           </div>
 
-          {ac && <AcompanhamentoPlano ac={ac} nome={modeloPlano.nome} nMeses={(modeloPlano.config || {}).nMeses || 3} fmt={fmtMed} onRecongelar={recongelarPlano} msg={msgPlano} />}
+          {ac && <AcompanhamentoPlano ac={ac} ac2={ac2} fmt2={v => (medida2 === "valor" ? fmtMoeda(v) : `${fmtNum(v)} L`)} nome={modeloPlano.nome} nMeses={(modeloPlano.config || {}).nMeses || 3} fmt={fmtMed} onRecongelar={recongelarPlano} msg={msgPlano} />}
 
           <Secao titulo={`${tituloAgr} · ${medida === "valor" ? "Valor cobrado" : medida === "litros" ? "Litros" : "Unidades"}`}
             direita={<div style={{ display: "flex", gap: 6 }}>{[["valor", "R$"], ["litros", "Litros"]].map(([id, n]) => <button key={id} style={pill(medida === id, "#7CCB92")} onClick={() => setMedida(id)}>{n}</button>)}</div>}
