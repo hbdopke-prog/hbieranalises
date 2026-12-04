@@ -22,7 +22,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v11.23";
+const APP_VERSION = "v11.24";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -8362,13 +8362,20 @@ export default function App() {
                 ].map(g => ({ ...g, abas: g.abas.filter(Boolean) })).filter(g => g.abas.length).map(g => (
                   <div key={g.nome} style={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 14, rowGap: 2, padding: "2px 12px", borderRadius: 10, background: g.cor + "14", borderLeft: `3px solid ${g.cor}` }}>
                     <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.6, textTransform: "uppercase", color: g.cor, minWidth: 118 }}>{g.nome}</span>
-                    {g.abas.map(([id, Icone, rotulo]) => (
-                      <button key={id} onClick={() => setTab(id)} style={tabStyle(tab === id, g.cor)}>
-                        <Icone size={14} /> {rotulo}
-                      </button>
-                    ))}
+                    {g.abas.map(([id, Icone, rotulo]) => {
+                      const ac = ACESSO_ABAS[id] || ACESSO_TODOS;
+                      return (
+                        <button key={id} onClick={() => setTab(id)} style={tabStyle(tab === id, g.cor)} title={ac.dica}>
+                          <Icone size={14} /> {rotulo}
+                          <span style={{ fontSize: 9, fontWeight: 800, letterSpacing: 0.4, padding: "1px 5px", borderRadius: 6, marginLeft: 2, background: ac.adm ? "#E1060022" : "#ffffff10", color: ac.adm ? "#FF7A6B" : "#8a948d", border: `1px solid ${ac.adm ? "#E1060066" : "#ffffff22"}` }}>{ac.adm ? "🔒 ADM" : "TODOS"}{ac.parcial ? "*" : ""}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 ))}
+                <div style={{ fontSize: 11, color: "#8a948d", paddingLeft: 4 }}>
+                  <span style={{ color: "#FF7A6B", fontWeight: 700 }}>🔒 ADM</span> = só Henrique e Augusto · <b>TODOS</b> = todos os logins (Henrique, Augusto, Pedro, Anderson) · <b>*</b> = parte da aba é só ADM (passe o mouse na aba para ver)
+                </div>
               </div>
 
               {tab === "cliente" && <ClienteDashboard />}
@@ -8419,6 +8426,14 @@ export default function App() {
     </div>
   );
 }
+
+// v11.24: quem vê cada aba (precisa bater com as regras veDiario/veMetas/veSomentePlanejamento/isAdmin)
+const ACESSO_TODOS = { adm: false, dica: "Todos os logins veem esta aba" };
+const ACESSO_ADM = { adm: true, dica: "Só ADM (Henrique e Augusto)" };
+const ACESSO_ABAS = {
+  diario: ACESSO_ADM, metas: ACESSO_ADM, inteligencia: ACESSO_ADM, planejamento: ACESSO_ADM, global: ACESSO_ADM, globalclima: ACESSO_ADM,
+  projecao: { adm: false, parcial: true, dica: "Todos veem a Projeção; o 'Modelo por produto' (estoque, tanques, modelos salvos) é só ADM" },
+};
 
 function tabStyle(ativo, cor = "#C99700") {
   return {
