@@ -46,8 +46,8 @@ export default function AcompanhamentoPlano({ ac, ac2, mesFoco, onMes, hoje, nom
       <td style={{ ...tdL, fontWeight: nivel < 2 ? 700 : 400, paddingLeft: 8 + nivel * 14 }}>{nivel === 1 ? (abertos[x.nome] ? "▾ " : "▸ ") : ""}{x.nome}{x.foraDoPlano && <span style={{ color: "#F0883E", fontSize: 10, marginLeft: 6 }}>novo · fora do plano</span>}</td>
       <td style={td}>{cel(x, "plano", fmt(x.plano))}</td>
       <td style={td}>{cel(x, "real", fmt(x.real))}</td>
-      <td style={td}>{pm.status === "futuro" ? "—" : cel(x, "esperado", fmt(x.esperado))}</td>
-      <td style={{ ...td, color: corRitmo(x.ritmo), fontWeight: 700 }}>{x.pct == null ? "—" : `${fmtNum(x.pct * 100)}%`}{(() => { const f2 = fmt2; const y = pm2 && (x === t ? t2 : pm2.grupos.flatMap(g => [g, ...g.prods]).find(q => q.nome === x.nome)); return y && y.pct != null && f2 ? <div style={{ color: "#9fd0ff", fontSize: 11 }}>{fmtNum(y.pct * 100)}% {String(f2(1)).includes("L") ? "vol." : "R$"}</div> : null; })()}</td>
+      <td style={td}>{pm.status === "futuro" ? "—" : <>{cel(x, "esperado", fmt(x.esperado))}{pm.status === "atual" && x.esperado > 0 && (() => { const d = x.real - x.esperado; return <div style={{ color: d >= 0 ? VERDE : VERMELHO, fontSize: 11, fontWeight: 700 }}>{d >= 0 ? "sobra " : "falta "}{fmt(Math.abs(d))}</div>; })()}</>}</td>
+      <td style={{ ...td, color: corRitmo(x.ritmo), fontWeight: 700 }}>{x.pct == null ? "—" : `${fmtNum(x.pct * 100)}%`}{pm.status === "atual" && x.ritmo != null && <div style={{ color: corRitmo(x.ritmo), fontSize: 11 }} title="Realizado ÷ esperado até ontem (100% = exatamente no ritmo do plano até o dia de hoje)">{fmtNum(x.ritmo * 100)}% até hoje</div>}{(() => { const f2 = fmt2; const y = pm2 && (x === t ? t2 : pm2.grupos.flatMap(g => [g, ...g.prods]).find(q => q.nome === x.nome)); return y && y.pct != null && f2 ? <div style={{ color: "#9fd0ff", fontSize: 11 }}>{fmtNum(y.pct * 100)}% {String(f2(1)).includes("L") ? "vol." : "R$"}</div> : null; })()}</td>
       <td style={{ ...td, color: corTend(x.tendPct), fontWeight: 700 }}>{pm.status !== "atual" || x.tend == null ? "—" : cel(x, "tend", `${fmt(x.tend)} (${fmtNum(x.tendPct * 100)}%)`)}</td>
       <td style={td}>{cel(x, "falta", fmt(x.falta))}</td>
       <td style={{ ...td, color: "#fff", fontWeight: 700 }}>{x.porDia == null ? "—" : cel(x, "porDia", fmt(x.porDia))}</td>
@@ -135,7 +135,7 @@ export default function AcompanhamentoPlano({ ac, ac2, mesFoco, onMes, hoje, nom
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr>
-            <th style={{ ...th, textAlign: "left" }}>Embalagem / produto</th><th style={th}>Plano</th><th style={th}>Realizado</th><th style={th} title="Quanto do plano já deveria ter saído, pelo ritmo do mesmo mês do ano anterior">Esperado até ontem</th><th style={th}>% do plano</th><th style={th} title="Se o resto do mês seguir o ritmo do ano passado: realizado ÷ % do mês já decorrido">Tendência de fechamento</th><th style={th}>Falta vender</th><th style={th}>Necessário / dia útil</th>
+            <th style={{ ...th, textAlign: "left" }}>Embalagem / produto</th><th style={th}>Plano</th><th style={th}>Realizado</th><th style={th} title="Quanto do plano já deveria ter saído, pelo ritmo do mesmo mês do ano anterior">Esperado até ontem</th><th style={th} title="Em cima: % do plano do mês inteiro já realizado. Embaixo: % do plano até hoje (realizado ÷ esperado até ontem)">% do plano</th><th style={th} title="Se o resto do mês seguir o ritmo do ano passado: realizado ÷ % do mês já decorrido">Tendência de fechamento</th><th style={th}>Falta vender</th><th style={th}>Necessário / dia útil</th>
           </tr></thead>
           <tbody>
             {pm.grupos.map(g => [linha(g, 1, g.nome), ...(abertos[g.nome] ? g.prods.map(x => linha(x, 2, g.nome + x.nome)) : [])])}
