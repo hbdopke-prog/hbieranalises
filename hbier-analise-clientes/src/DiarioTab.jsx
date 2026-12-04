@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, lazy, Suspense } from "react";
 import { carregarDiario, diarioEmCache, carregarModelos, gravarModelos, modelosLocais } from "./diarioData.js";
 import { acompanharPlano } from "./projecaoModelo.js";
 import AcompanhamentoPlano from "./AcompanhamentoPlano.jsx";
+const addMesStr = (m, k) => { const d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + k, 1)); return d.toISOString().slice(0, 7); };
 import { carregarClimaDiario, climaDiarioEmCache, resumoClima } from "./climaData.js";
 const MapaCalor = lazy(() => import("./MapaCalor.jsx"));
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
@@ -312,19 +313,31 @@ export default function DiarioTab({ gasUrl }) {
 
   const modeloPlano = modelos.find(m => m.id === planoId) || null;
   const dataPlanoDe = m => { const c = m.config || {}; if (c.dataPlano) return c.dataPlano; const t = m.atualizadoEm || m.criadoEm; return t ? new Date(t).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : ""; };
-  const ac = useMemo(() => {
-    if (!dados || !modeloPlano || medida === "unidades") return null;
-    const c = modeloPlano.config || {};
-    const hj = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
-    try { return acompanharPlano({ dados, medida, nMeses: c.nMeses || 3, K: c.K || 4, dataPlano: dataPlanoDe(modeloPlano), hoje: hj, embs }); } catch (e) { return null; }
-  }, [dados, modeloPlano, medida, embs]);
+  // v11.28: o mês acompanhado segue a data "até" do filtro. Mês fora do plano congelado = plano retroativo
+  // (o mesmo modelo aplicado no dia 1 daquele mês, só com as vendas anteriores a ele).
+  const hojeIso = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  const mesFoco = (fim || hojeIso).slice(0, 7);
   const medida2 = medida === "valor" ? "litros" : "valor"; // a outra medida, mostrada junto (volume ↔ faturamento)
-  const ac2 = useMemo(() => {
+  const montarAc = (med) => {
     if (!dados || !modeloPlano || medida === "unidades") return null;
     const c = modeloPlano.config || {};
-    const hj = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
-    try { return acompanharPlano({ dados, medida: medida2, nMeses: c.nMeses || 3, K: c.K || 4, dataPlano: dataPlanoDe(modeloPlano), hoje: hj, embs }); } catch (e) { return null; }
-  }, [dados, modeloPlano, medida, medida2, embs]);
+    const base = { dados, medida: med, K: c.K || 4, hoje: hojeIso, embs };
+    try {
+      const congelado = acompanharPlano({ ...base, nMeses: c.nMeses || 3, dataPlano: dataPlanoDe(modeloPlano) });
+      if (congelado.meses.includes(mesFoco)) return { ...congelado, retro: false };
+      const mesHoje = hojeIso.slice(0, 7);
+      if (mesFoco <= mesHoje) return { ...acompanharPlano({ ...base, nMeses: 1, dataPlano: `${mesFoco}-01` }), retro: true };
+      let n = 1; for (let m = mesHoje; m < mesFoco; m = addMesStr(m, 1)) n++;
+      return { ...acompanharPlano({ ...base, nMeses: n, dataPlano: hojeIso }), retro: true };
+    } catch (e) { return null; }
+  };
+  const ac = useMemo(() => montarAc(medida), [dados, modeloPlano, medida, embs, mesFoco]);
+  const ac2 = useMemo(() => montarAc(medida2), [dados, modeloPlano, medida, medida2, embs, mesFoco]);
+  function irParaMes(m) {
+    const ult = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
+    const f = `${m}-${String(ult).padStart(2, "0")}`;
+    setIni(`${m}-01`); setFim(f > hojeIso ? hojeIso : f); setAtalhoSel("");
+  }
   const graficoPlano = useMemo(() => {
     if (!calc) return [];
     if (!ac) return calc.grafico;
@@ -468,7 +481,7 @@ export default function DiarioTab({ gasUrl }) {
             <Cartao rotulo={`Pior ${agr === "dia" ? "dia" : agr === "semana" ? "semana" : "mês"}`} valor={calc.pior ? fmtMed(calc.pick(calc.pior)) : "—"} nota={calc.pior ? `${calc.pior.rotulo}${medida !== "litros" ? ` · ${fmtNum(calc.pior.litros)} L` : ""}` : ""} cor={VERMELHO} />
           </div>
 
-          {ac && <AcompanhamentoPlano ac={ac} ac2={ac2} fmt2={v => (medida2 === "valor" ? fmtMoeda(v) : `${fmtNum(v)} L`)} nome={modeloPlano.nome} nMeses={(modeloPlano.config || {}).nMeses || 3} fmt={fmtMed} onRecongelar={recongelarPlano} msg={msgPlano} />}
+          {ac && <AcompanhamentoPlano ac={ac} ac2={ac2} mesFoco={mesFoco} onMes={irParaMes} hoje={hojeIso} fmt2={v => (medida2 === "valor" ? fmtMoeda(v) : `${fmtNum(v)} L`)} nome={modeloPlano.nome} nMeses={(modeloPlano.config || {}).nMeses || 3} fmt={fmtMed} onRecongelar={recongelarPlano} msg={msgPlano} />}
 
           <Secao titulo={`${tituloAgr} · ${medida === "valor" ? "Valor cobrado" : medida === "litros" ? "Litros" : "Unidades"}`}
             direita={<div style={{ display: "flex", gap: 6 }}>{[["valor", "R$"], ["litros", "Litros"]].map(([id, n]) => <button key={id} style={pill(medida === id, "#7CCB92")} onClick={() => setMedida(id)}>{n}</button>)}</div>}

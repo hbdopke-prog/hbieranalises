@@ -26,10 +26,9 @@ function Mini({ rotulo, valor, valor2, nota, cor }) {
   );
 }
 
-export default function AcompanhamentoPlano({ ac, ac2, nome, nMeses, fmt, fmt2, onRecongelar, msg }) {
-  const [mesSel, setMesSel] = useState("");
+export default function AcompanhamentoPlano({ ac, ac2, mesFoco, onMes, hoje, nome, nMeses, fmt, fmt2, onRecongelar, msg }) {
   const [abertos, setAbertos] = useState({});
-  const pm = ac.porMes.find(x => x.mes === mesSel) || ac.porMes.find(x => x.status === "atual") || ac.porMes[0];
+  const pm = ac.porMes.find(x => x.mes === mesFoco) || ac.porMes.find(x => x.status === "atual") || ac.porMes[0];
   const t = pm.total;
   // a mesma informação na outra medida (R$ ↔ litros)
   const pm2 = ac2 ? ac2.porMes.find(x => x.mes === pm.mes) : null;
@@ -59,7 +58,8 @@ export default function AcompanhamentoPlano({ ac, ac2, nome, nMeses, fmt, fmt2, 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <div>
           <div style={{ color: "#fff", fontFamily: "'HB Titulo','Barlow Condensed',sans-serif", fontSize: 22, letterSpacing: 0.6, textTransform: "uppercase" }}>📈 Acompanhamento da projeção · {nome}</div>
-          <div style={{ color: CINZA, fontSize: 12 }}>Plano congelado em {dBR(ac.dataPlano)} (projeção Sugerida daquele dia, {nMeses} {nMeses === 1 ? "mês" : "meses"}, empresa toda nas embalagens marcadas) · realizado até {dBR(ac.cutoff)} · "por dia útil" = segunda a sexta restantes no mês.</div>
+          {ac.retro && <div style={{ color: "#F0883E", fontSize: 12, fontWeight: 700, margin: "2px 0" }}>⏪ {rotMes(pm.mes)} está fora do plano congelado: mostrando o plano retroativo, ou seja, o que este mesmo modelo teria previsto em {dBR(ac.dataPlano)} usando só as vendas anteriores.</div>}
+          <div style={{ color: CINZA, fontSize: 12 }}>{ac.retro ? "Plano calculado" : "Plano congelado"} em {dBR(ac.dataPlano)} (projeção Sugerida daquele dia, {ac.retro ? "só este mês" : `${nMeses} ${nMeses === 1 ? "mês" : "meses"}`}, empresa toda nas embalagens marcadas) · realizado até {dBR(ac.cutoff)} · "por dia útil" = segunda a sexta restantes no mês.</div>
         </div>
         <button style={pill(false, "#6EA8FE")} onClick={onRecongelar} title="Refaz o plano com as vendas até hoje e fixa a partir de hoje">🔒 Recongelar plano hoje</button>
       </div>
@@ -84,7 +84,13 @@ export default function AcompanhamentoPlano({ ac, ac2, nome, nMeses, fmt, fmt2, 
         );
       })()}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "10px 0" }}>
-        {ac.porMes.map(x => <button key={x.mes} style={pill(x.mes === pm.mes)} onClick={() => setMesSel(x.mes)}>{rotMes(x.mes)}{x.status === "atual" ? " (atual)" : x.status === "fechado" ? " ✓" : ""}</button>)}
+        {(() => {
+          const add = (m, k) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + k, 1)).toISOString().slice(0, 7);
+          const mh = (hoje || "").slice(0, 7) || pm.mes;
+          const lista = [add(mh, -3), add(mh, -2), add(mh, -1), mh, add(mh, 1), add(mh, 2)];
+          return lista.map(m => <button key={m} style={pill(m === pm.mes)} onClick={() => onMes && onMes(m)}>{rotMes(m)}{m === mh ? " (atual)" : m < mh ? " ✓" : ""}</button>);
+        })()}
+        <span style={{ color: CINZA, fontSize: 11, alignSelf: "center" }}>o mês segue a data "até" do filtro acima</span>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
         <Mini rotulo={`Plano ${rotMes(pm.mes)}`} valor={fmt(t.plano)} valor2={t2 && fmt2(t2.plano)} nota={`${pm.diasUteisMes} dias úteis · ${fmt(t.plano / (pm.diasUteisMes || 1))} por dia útil`} />
