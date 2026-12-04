@@ -40,19 +40,38 @@ export default function AcompanhamentoPlano({ ac, ac2, mesFoco, onMes, hoje, nom
     else { for (const g of pm2.grupos) { if (g.nome === x.nome && x.emb === x.nome) { y = g; break; } const pr = g.prods.find(q => q.nome === x.nome); if (pr) { y = pr; break; } } }
     return y && y[campo] != null ? fmt2(y[campo]) : null;
   };
-  const cel = (x, campo, v) => <>{v}{par(x, campo) && <div style={{ color: "#9fd0ff", fontSize: 11 }}>{par(x, campo)}</div>}</>;
-  const linha = (x, nivel, chave) => (
-    <tr key={chave} style={{ background: nivel === 0 ? "#1B2820" : nivel === 1 ? "#18231C" : "transparent", cursor: nivel === 1 ? "pointer" : "default" }} onClick={nivel === 1 ? () => setAbertos(a => ({ ...a, [x.nome]: !a[x.nome] })) : undefined}>
-      <td style={{ ...tdL, fontWeight: nivel < 2 ? 700 : 400, paddingLeft: 8 + nivel * 14 }}>{nivel === 1 ? (abertos[x.nome] ? "▾ " : "▸ ") : ""}{x.nome}{x.foraDoPlano && <span style={{ color: "#F0883E", fontSize: 10, marginLeft: 6 }}>novo · fora do plano</span>}</td>
-      <td style={td}>{cel(x, "plano", fmt(x.plano))}</td>
-      <td style={td}>{cel(x, "real", fmt(x.real))}</td>
-      <td style={td}>{pm.status === "futuro" ? "—" : <>{cel(x, "esperado", fmt(x.esperado))}{pm.status === "atual" && x.esperado > 0 && (() => { const d = x.real - x.esperado; return <div style={{ color: d >= 0 ? VERDE : VERMELHO, fontSize: 11, fontWeight: 700 }}>{d >= 0 ? "sobra " : "falta "}{fmt(Math.abs(d))}</div>; })()}</>}</td>
-      <td style={{ ...td, color: corRitmo(x.ritmo), fontWeight: 700 }}>{x.pct == null ? "—" : `${fmtNum(x.pct * 100)}%`}{pm.status === "atual" && x.ritmo != null && <div style={{ color: corRitmo(x.ritmo), fontSize: 11 }} title="Realizado ÷ esperado até ontem (100% = exatamente no ritmo do plano até o dia de hoje)">{fmtNum(x.ritmo * 100)}% até hoje</div>}{(() => { const f2 = fmt2; const y = pm2 && (x === t ? t2 : pm2.grupos.flatMap(g => [g, ...g.prods]).find(q => q.nome === x.nome)); return y && y.pct != null && f2 ? <div style={{ color: "#9fd0ff", fontSize: 11 }}>{fmtNum(y.pct * 100)}% {String(f2(1)).includes("L") ? "vol." : "R$"}</div> : null; })()}</td>
-      <td style={{ ...td, color: corTend(x.tendPct), fontWeight: 700 }}>{pm.status !== "atual" || x.tend == null ? "—" : cel(x, "tend", `${fmt(x.tend)} (${fmtNum(x.tendPct * 100)}%)`)}</td>
-      <td style={td}>{cel(x, "falta", fmt(x.falta))}</td>
-      <td style={{ ...td, color: "#fff", fontWeight: 700 }}>{x.porDia == null ? "—" : cel(x, "porDia", fmt(x.porDia))}</td>
-    </tr>
+  // v11.32: cada célula tem sempre 3 linhas fixas — 1) medida principal, 2) a outra medida, 3) comparação com o ritmo até hoje
+  const seg = pm2 ? (String(fmt2(1)).includes("L") ? "litros" : "R$") : null;
+  const pri = seg === "litros" ? "R$" : seg === "R$" ? "litros" : "";
+  const getY = x => { if (!pm2) return null; if (x === t) return t2; for (const g of pm2.grupos) { if (g.nome === x.nome && x.emb === x.nome) return g; const pr = g.prods.find(q => q.nome === x.nome); if (pr) return pr; } return null; };
+  const L = { height: 17, lineHeight: "17px", whiteSpace: "nowrap" };
+  const tri = (a, b, c, corA) => (
+    <>
+      <div style={{ ...L, color: corA || "inherit" }}>{a ?? "—"}</div>
+      <div style={{ ...L, color: "#9fd0ff", fontSize: 11 }}>{b ?? (pm2 ? "—" : "")}</div>
+      <div style={{ ...L, fontSize: 11 }}>{c ?? ""}</div>
+    </>
   );
+  const atual = pm.status === "atual";
+  const linha = (x, nivel, chave) => {
+    const y = getY(x);
+    const f2 = v => (v == null ? null : fmt2(v));
+    const pc = v => (v == null ? null : `${fmtNum(v * 100)}%`);
+    const dif = atual && x.esperado > 0 ? x.real - x.esperado : null;
+    return (
+      <tr key={chave} style={{ background: nivel === 0 ? "#1B2820" : nivel === 1 ? "#18231C" : "transparent", cursor: nivel === 1 ? "pointer" : "default", verticalAlign: "top" }} onClick={nivel === 1 ? () => setAbertos(a => ({ ...a, [x.nome]: !a[x.nome] })) : undefined}>
+        <td style={{ ...tdL, fontWeight: nivel < 2 ? 700 : 400, paddingLeft: 8 + nivel * 14 }}><div style={{ ...L, whiteSpace: "normal", height: "auto", minHeight: 17 }}>{nivel === 1 ? (abertos[x.nome] ? "▾ " : "▸ ") : ""}{x.nome}{x.foraDoPlano && <span style={{ color: "#F0883E", fontSize: 10, marginLeft: 6 }}>novo · fora do plano</span>}</div></td>
+        <td style={{ ...td, color: CINZA, fontSize: 10, textAlign: "left", paddingRight: 2 }}>{tri(pri, seg, atual ? "ritmo" : "")}</td>
+        <td style={td}>{tri(fmt(x.plano), y && f2(y.plano))}</td>
+        <td style={td}>{tri(fmt(x.real), y && f2(y.real))}</td>
+        <td style={td}>{pm.status === "futuro" ? "—" : tri(fmt(x.esperado), y && f2(y.esperado), dif == null ? null : <span style={{ color: dif >= 0 ? VERDE : VERMELHO, fontWeight: 700 }}>{dif >= 0 ? "sobra " : "falta "}{fmt(Math.abs(dif))}</span>)}</td>
+        <td style={{ ...td, fontWeight: 700 }}>{tri(pc(x.pct), y && pc(y.pct), atual && x.ritmo != null ? <span style={{ color: corRitmo(x.ritmo) }} title="Realizado ÷ esperado até ontem (100% = exatamente no ritmo do plano até hoje)">{fmtNum(x.ritmo * 100)}% até hoje</span> : null, corRitmo(x.ritmo))}</td>
+        <td style={{ ...td, fontWeight: 700 }}>{!atual || x.tend == null ? "—" : tri(`${fmt(x.tend)} (${fmtNum(x.tendPct * 100)}%)`, y && y.tend != null ? `${f2(y.tend)} (${fmtNum(y.tendPct * 100)}%)` : null, null, corTend(x.tendPct))}</td>
+        <td style={td}>{tri(fmt(x.falta), y && f2(y.falta))}</td>
+        <td style={{ ...td, color: "#fff", fontWeight: 700 }}>{x.porDia == null ? "—" : tri(fmt(x.porDia), y && f2(y.porDia))}</td>
+      </tr>
+    );
+  };
   return (
     <div style={painel}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
@@ -135,7 +154,7 @@ export default function AcompanhamentoPlano({ ac, ac2, mesFoco, onMes, hoje, nom
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr>
-            <th style={{ ...th, textAlign: "left" }}>Embalagem / produto</th><th style={th}>Plano</th><th style={th}>Realizado</th><th style={th} title="Quanto do plano já deveria ter saído, pelo ritmo do mesmo mês do ano anterior">Esperado até ontem</th><th style={th} title="Em cima: % do plano do mês inteiro já realizado. Embaixo: % do plano até hoje (realizado ÷ esperado até ontem)">% do plano</th><th style={th} title="Se o resto do mês seguir o ritmo do ano passado: realizado ÷ % do mês já decorrido">Tendência de fechamento</th><th style={th}>Falta vender</th><th style={th}>Necessário / dia útil</th>
+            <th style={{ ...th, textAlign: "left" }}>Embalagem / produto</th><th style={th}></th><th style={th}>Plano</th><th style={th}>Realizado</th><th style={th} title="Quanto do plano já deveria ter saído, pelo ritmo do mesmo mês do ano anterior">Esperado até ontem</th><th style={th} title="Em cima: % do plano do mês inteiro já realizado. Embaixo: % do plano até hoje (realizado ÷ esperado até ontem)">% do plano</th><th style={th} title="Se o resto do mês seguir o ritmo do ano passado: realizado ÷ % do mês já decorrido">Tendência de fechamento</th><th style={th}>Falta vender</th><th style={th}>Necessário / dia útil</th>
           </tr></thead>
           <tbody>
             {pm.grupos.map(g => [linha(g, 1, g.nome), ...(abertos[g.nome] ? g.prods.map(x => linha(x, 2, g.nome + x.nome)) : [])])}
