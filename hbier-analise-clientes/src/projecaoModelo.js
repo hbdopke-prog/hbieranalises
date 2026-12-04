@@ -167,6 +167,7 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque =
 
 // v11.21: acompanhamento (aba Diário/Semanal) de um plano congelado. O plano é a projeção recalculada só com as vendas até dataPlano
 // (mesmo resultado que o modelo mostrava naquele dia). Compara com o realizado até ontem.
+// v11.27: tendência de fechamento (realizado ÷ % do mês esperado pelo ritmo do ano passado) e curva diária/semanal do mês.
 const diasUteis = (de, ate) => { let n = 0; for (let d = de; d <= ate; d = addDia(d, 1)) { const w = new Date(d + "T12:00:00Z").getUTCDay(); if (w >= 1 && w <= 5) n++; } return n; };
 export function acompanharPlano({ dados, medida, nMeses, K = 4, dataPlano, hoje, embs = null }) {
   const plano = calcularProjecao({ dados, medida, nMeses, hoje: dataPlano, K });
@@ -174,28 +175,29 @@ export function acompanharPlano({ dados, medida, nMeses, K = 4, dataPlano, hoje,
   const cutoff = dados.ate >= hoje ? addDia(hoje, -1) : dados.ate; // até ontem (dias completos)
   const meses = plano.meses, mesCut = hoje.slice(0, 7); // mês corrente = mês de hoje (mesmo se o ERP estiver atrasado)
   const iProd = {}; dados.produtos.forEach((n, i) => { iProd[n] = i; });
-  const real = {}, diaAnt = {};
+  const okEmb = dados.produtos.map(n => !embs || embs.includes(embalagem(n).toLowerCase()));
+  const real = {}, diaAnt = {}, diaReal = {};
   const mesesAnt = new Set(meses.map(m => addMes(m, -12)));
   for (const l of dados.linhas) {
     const iso = l[0], ch = iso.slice(0, 7), v = l[idx];
-    if (iso <= cutoff && meses.includes(ch)) { const k = l[2] + "|" + ch; real[k] = (real[k] || 0) + v; }
-    if (mesesAnt.has(ch)) { const a = diaAnt[ch] || (diaAnt[ch] = new Array(32).fill(0)); a[+iso.slice(8)] += v; }
+    if (iso <= cutoff && meses.includes(ch)) {
+      const k = l[2] + "|" + ch; real[k] = (real[k] || 0) + v;
+      if (okEmb[l[2]]) { const a = diaReal[ch] || (diaReal[ch] = new Array(32).fill(0)); a[+iso.slice(8)] += v; }
+    }
+    if (mesesAnt.has(ch) && okEmb[l[2]]) { const a = diaAnt[ch] || (diaAnt[ch] = new Array(32).fill(0)); a[+iso.slice(8)] += v; }
   }
   const porMes = meses.map(m => {
-    const fim = `${m}-${pad(diasNoMes(m))}`;
-    let share, diasRest;
-    if (m < mesCut) { share = 1; diasRest = 0; }
-    else if (m > mesCut) { share = 0; diasRest = diasUteis(`${m}-01`, fim); }
-    else {
-      const dia = cutoff.slice(0, 7) === m ? +cutoff.slice(8) : 0, a = diaAnt[addMes(m, -12)];
-      const t = a ? a.reduce((x, y) => x + y, 0) : 0;
-      share = t > 0 ? a.slice(1, dia + 1).reduce((x, y) => x + y, 0) / t : dia / diasNoMes(m);
-      const de = addDia(cutoff, 1) > `${m}-01` ? addDia(cutoff, 1) : `${m}-01`;
-      diasRest = diasUteis(de, fim);
-    }
+    const N = diasNoMes(m), fim = `${m}-${pad(N)}`;
+    const a = diaAnt[addMes(m, -12)], totAnt = a ? a.reduce((x, y) => x + y, 0) : 0;
+    const fracAte = d => (d <= 0 ? 0 : d >= N ? 1 : totAnt > 0 ? a.slice(1, d + 1).reduce((x, y) => x + y, 0) / totAnt : d / N);
+    const diaCut = m < mesCut ? N : m > mesCut ? 0 : (cutoff.slice(0, 7) === m ? +cutoff.slice(8) : 0);
+    const share = m < mesCut ? 1 : m > mesCut ? 0 : fracAte(diaCut);
+    const de = addDia(cutoff, 1) > `${m}-01` ? addDia(cutoff, 1) : `${m}-01`;
+    const diasRest = m < mesCut ? 0 : diasUteis(m > mesCut ? `${m}-01` : de, fim);
     const linha = (nome, emb, pl, re) => {
       const esp = pl * share, falta = Math.max(0, pl - re);
-      return { nome, emb, plano: pl, real: re, esperado: esp, pct: pl > 0 ? re / pl : null, ritmo: esp > 0 ? re / esp : null, falta, porDia: diasRest > 0 ? falta / diasRest : null };
+      const tend = share >= 1 ? re : share > 0 ? re / share : null;
+      return { nome, emb, plano: pl, real: re, esperado: esp, pct: pl > 0 ? re / pl : null, ritmo: esp > 0 ? re / esp : null, falta, porDia: diasRest > 0 ? falta / diasRest : null, tend, tendPct: tend != null && pl > 0 ? tend / pl : null };
     };
     const prods = plano.prods.filter(r => !embs || embs.includes(r.emb.toLowerCase())).map(r => {
       const pm = r.porMes[m]; const pl = r.usa === "A" ? pm.A : pm.B;
@@ -203,8 +205,37 @@ export function acompanharPlano({ dados, medida, nMeses, K = 4, dataPlano, hoje,
     }).filter(x => x.plano > 0 || x.real > 0).sort((a, b) => b.plano - a.plano);
     const soma = (lista, nome, emb) => linha(nome, emb, lista.reduce((a, x) => a + x.plano, 0), lista.reduce((a, x) => a + x.real, 0));
     const grupos = ["Chope", "Pet", "Outros"].map(e => ({ ...soma(prods.filter(x => x.emb === e), e, e), prods: prods.filter(x => x.emb === e) })).filter(g => g.prods.length);
+    const total = soma(prods, "Total", "Total");
+    // curva do mês em % do plano: esperado acumulado (ritmo do ano passado), realizado acumulado e tendência
+    const r = diaReal[m] || new Array(32).fill(0);
+    const P = total.plano || 0, curva = [];
+    let acum = 0;
+    for (let d = 1; d <= N; d++) {
+      acum += r[d];
+      const iso = `${m}-${pad(d)}`, w = new Date(iso + "T12:00:00Z").getUTCDay();
+      curva.push({
+        dia: d, rot: `${d}`, semana: "dstqqss"[w],
+        esperado: P > 0 ? fracAte(d) * 100 : null,
+        diaAnoPassado: totAnt > 0 ? (a[d] / totAnt) * 100 : null,
+        realizado: d <= diaCut && P > 0 ? (acum / P) * 100 : null,
+        diaRealizado: d <= diaCut && P > 0 ? (r[d] / P) * 100 : null,
+        tendencia: total.tend != null && P > 0 && d >= diaCut && diaCut > 0 && m === mesCut ? (total.tend * fracAte(d) / P) * 100 : null,
+      });
+    }
+    // semanas do mês (segunda a domingo, cortadas no mês)
+    const semanas = []; let ini = 1;
+    for (let d = 1; d <= N; d++) {
+      const w = new Date(`${m}-${pad(d)}T12:00:00Z`).getUTCDay();
+      if (w === 0 || d === N) {
+        const anoPassado = (fracAte(d) - fracAte(ini - 1)) * 100;
+        const fechada = d <= diaCut, parcial = ini <= diaCut && d > diaCut;
+        const realW = ini <= diaCut ? r.slice(ini, Math.min(d, diaCut) + 1).reduce((x, y) => x + y, 0) : null;
+        semanas.push({ n: semanas.length + 1, ini, fim: d, anoPassado, real: realW, realPct: realW != null && P > 0 ? (realW / P) * 100 : null, fechada, parcial });
+        ini = d + 1;
+      }
+    }
     const du = diasUteis(`${m}-01`, fim);
-    return { mes: m, share, diasRest, diasUteisMes: du, status: m < mesCut ? "fechado" : m > mesCut ? "futuro" : "atual", total: soma(prods, "Total", "Total"), grupos };
+    return { mes: m, share, diasRest, diasUteisMes: du, diaCut, status: m < mesCut ? "fechado" : m > mesCut ? "futuro" : "atual", total, grupos, curva, semanas, temAnoPassado: totAnt > 0 };
   });
   // meta diária: plano do mês ÷ dias úteis do mês, só de segunda a sexta
   const metaDia = iso => { const pm = porMes.find(x => x.mes === iso.slice(0, 7)); if (!pm || !pm.diasUteisMes) return null; const w = new Date(iso + "T12:00:00Z").getUTCDay(); return w >= 1 && w <= 5 ? pm.total.plano / pm.diasUteisMes : 0; };
