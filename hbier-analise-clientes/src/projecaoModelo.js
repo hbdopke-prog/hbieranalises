@@ -202,7 +202,15 @@ export function acompanharPlano({ dados, medida, nMeses, K = 4, dataPlano, hoje,
     const prods = plano.prods.filter(r => !embs || embs.includes(r.emb.toLowerCase())).map(r => {
       const pm = r.porMes[m]; const pl = r.usa === "A" ? pm.A : pm.B;
       return linha(r.nome, r.emb, pl, real[iProd[r.nome] + "|" + m] || 0);
-    }).filter(x => x.plano > 0 || x.real > 0).sort((a, b) => b.plano - a.plano);
+    }).filter(x => x.plano > 0 || x.real > 0);
+    // v11.29: produtos vendidos no mês que não existiam no plano (ex.: SKU lançado depois) entram no realizado com plano 0
+    const noPlano = new Set(plano.prods.map(r => r.nome));
+    dados.produtos.forEach((nome, i) => {
+      if (noPlano.has(nome) || !okEmb[i]) return;
+      const re = real[i + "|" + m] || 0;
+      if (re) prods.push({ ...linha(nome, embalagem(nome), 0, re), foraDoPlano: true });
+    });
+    prods.sort((a, b) => b.plano - a.plano || b.real - a.real);
     const soma = (lista, nome, emb) => linha(nome, emb, lista.reduce((a, x) => a + x.plano, 0), lista.reduce((a, x) => a + x.real, 0));
     const grupos = ["Chope", "Pet", "Outros"].map(e => ({ ...soma(prods.filter(x => x.emb === e), e, e), prods: prods.filter(x => x.emb === e) })).filter(g => g.prods.length);
     const total = soma(prods, "Total", "Total");

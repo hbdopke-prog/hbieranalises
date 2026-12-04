@@ -43,7 +43,7 @@ export default function AcompanhamentoPlano({ ac, ac2, mesFoco, onMes, hoje, nom
   const cel = (x, campo, v) => <>{v}{par(x, campo) && <div style={{ color: "#9fd0ff", fontSize: 11 }}>{par(x, campo)}</div>}</>;
   const linha = (x, nivel, chave) => (
     <tr key={chave} style={{ background: nivel === 0 ? "#1B2820" : nivel === 1 ? "#18231C" : "transparent", cursor: nivel === 1 ? "pointer" : "default" }} onClick={nivel === 1 ? () => setAbertos(a => ({ ...a, [x.nome]: !a[x.nome] })) : undefined}>
-      <td style={{ ...tdL, fontWeight: nivel < 2 ? 700 : 400, paddingLeft: 8 + nivel * 14 }}>{nivel === 1 ? (abertos[x.nome] ? "▾ " : "▸ ") : ""}{x.nome}</td>
+      <td style={{ ...tdL, fontWeight: nivel < 2 ? 700 : 400, paddingLeft: 8 + nivel * 14 }}>{nivel === 1 ? (abertos[x.nome] ? "▾ " : "▸ ") : ""}{x.nome}{x.foraDoPlano && <span style={{ color: "#F0883E", fontSize: 10, marginLeft: 6 }}>novo · fora do plano</span>}</td>
       <td style={td}>{cel(x, "plano", fmt(x.plano))}</td>
       <td style={td}>{cel(x, "real", fmt(x.real))}</td>
       <td style={td}>{pm.status === "futuro" ? "—" : cel(x, "esperado", fmt(x.esperado))}</td>
