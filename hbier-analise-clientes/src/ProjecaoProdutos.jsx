@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import { carregarDiario, diarioEmCache, carregarModelos, gravarModelos, modelosLocais } from "./diarioData.js";
-import { calcularProjecao } from "./projecaoModelo.js";
+import { calcularProjecao, ATIPICOS_PADRAO } from "./projecaoModelo.js";
 
 const OURO = "#C99700", VERDE = "#3FAE5F", VERMELHO = "#E10600", CINZA = "#8a948d";
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -37,6 +37,8 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
   const [verTodos, setVerTodos] = useState(false);
   const [ajuda, setAjuda] = useState(false);
   const [K, setK] = useState(4);
+  const [atipicos, setAtipicos] = useState(ATIPICOS_PADRAO.join(", "));
+  const listaAtip = useMemo(() => atipicos.split(/[,;\s]+/).map(x => x.trim()).filter(x => /^\d{4}-\d{2}$/.test(x)), [atipicos]);
   const [usarEstoque, setUsarEstoque] = useState(false);
   const [usarProd, setUsarProd] = useState(true);
   const [chopePet, setChopePet] = useState(false);
@@ -48,7 +50,7 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
   const [msgModelo, setMsgModelo] = useState("");
   const [confirmaExcluir, setConfirmaExcluir] = useState(false);
   useEffect(() => { carregarModelos(gasUrl).then(setModelos).catch(e => setMsgModelo(e.message)); }, [gasUrl]);
-  const cfgAtual = () => ({ nMeses, medida, K, usarEstoque });
+  const cfgAtual = () => ({ nMeses, medida, K, usarEstoque, atipicos: listaAtip });
   const persistir = lista => { setModelos(lista); gravarModelos(gasUrl, lista).then(() => setMsgModelo("✔ Salvo na planilha (disponível em qualquer aparelho).")).catch(e => setMsgModelo("⚠️ " + e.message)); };
   function salvarModelo() {
     const nome = nomeMod.trim(); if (!nome) { setMsgModelo("Dê um nome ao modelo."); return; }
@@ -60,7 +62,7 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
   function abrirModelo(id) {
     const m = modelos.find(x => x.id === id); if (!m) return;
     const c = m.config || {};
-    setNMeses(c.nMeses || 3); setMedida(c.medida || "litros"); setK(c.K || 4); setUsarEstoque(!!c.usarEstoque);
+    setNMeses(c.nMeses || 3); setMedida(c.medida || "litros"); setK(c.K || 4); setUsarEstoque(!!c.usarEstoque); setAtipicos((c.atipicos || ATIPICOS_PADRAO).join(", "));
     setNomeMod(m.nome); setAbertoId(id); setConfirmaExcluir(false); setMsgModelo(`Modelo "${m.nome}" aberto. Altere os controles e clique em Salvar para atualizar.`);
   }
   function excluirModelo() {
@@ -75,7 +77,7 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
     return () => { vivo = false; };
   }, [gasUrl]);
 
-  const r = useMemo(() => (dados ? calcularProjecao({ dados, medida, nMeses, hoje: hojeSP(), K, estoque: usarEstoque ? estMap : null, producao: usarEstoque && usarProd ? prodMap : null, chopeViraPet: usarEstoque && chopePet }) : null), [dados, medida, nMeses, K, usarEstoque, estMap, usarProd, prodMap, chopePet]);
+  const r = useMemo(() => (dados ? calcularProjecao({ dados, medida, nMeses, hoje: hojeSP(), K, atipicos: listaAtip, estoque: usarEstoque ? estMap : null, producao: usarEstoque && usarProd ? prodMap : null, chopeViraPet: usarEstoque && chopePet }) : null), [dados, medida, nMeses, K, usarEstoque, estMap, usarProd, prodMap, chopePet, listaAtip]);
   if (erro) return <div style={{ ...painel, color: "#f5a" }}>⚠️ {erro}</div>;
   if (!r) return <div style={{ ...painel, color: "#ddd" }}>Carregando dados do ERP…</div>;
 
@@ -114,6 +116,8 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
           {[["litros", "Litros"], ["valor", "R$"]].map(([id, n]) => <button key={id} style={pill(medida === id, "#7CCB92")} onClick={() => setMedida(id)}>{n}</button>)}
           <span style={{ color: CINZA, fontSize: 12, marginLeft: 8 }} title="Quantos meses passados entram no teste de acerto">Teste dos últimos</span>
           {[4, 6, 12].map(n => <button key={n} style={pill(K === n, "#6EA8FE")} onClick={() => setK(n)}>{n} meses</button>)}
+          <span style={{ color: CINZA, fontSize: 12, marginLeft: 8 }} title="Meses fora do normal (eventos, Copa, Oktoberfest...) que ficam fora do cálculo do crescimento. Formato AAAA-MM, separados por vírgula.">Meses atípicos</span>
+          <input value={atipicos} onChange={e => setAtipicos(e.target.value)} placeholder="2026-06" style={{ background: "#0F1812", color: "#ddd", border: "1px solid #2E3831", borderRadius: 6, padding: "4px 8px", fontSize: 12, width: 130 }} />
           <button style={{ ...pill(usarEstoque, "#F0883E"), marginLeft: 8 }} onClick={() => setUsarEstoque(v => !v)} title="Desconta o estoque atual (aba Estoque) da previsão para mostrar quanto falta produzir">📦 {usarEstoque ? "Estoque descontado" : "Descontar estoque"}</button>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 12, paddingTop: 12, borderTop: "1px solid #2E3831" }}>
@@ -179,6 +183,7 @@ export default function ProjecaoProdutos({ gasUrl, estoquePorProduto, producoes 
         <button style={{ ...pill(ajuda, "#6EA8FE"), marginBottom: ajuda ? 12 : 0 }} onClick={() => setAjuda(a => !a)}>ℹ️ {ajuda ? "Fechar explicação" : "Como ler esta página"}</button>
         {ajuda && (
           <div style={{ color: "#ddd", fontSize: 13, lineHeight: 1.55 }}>
+            <Item t="Ajustes do modelo (v11.30)">1) O crescimento é calculado por família (mesma cerveja e embalagem, ex.: PET 1L Helles + Redefort + PET 2L Helles) e dividido entre os produtos pelo mix dos últimos 3 meses — lançamento de SKU não duplica a previsão. 2) Se os últimos 3 meses crescem menos que o ano, o fator do ano puxa para o recente. 3) Os meses atípicos informados ficam fora do cálculo. 4) Se o modelo errou para o mesmo lado na maioria dos meses do teste, a previsão é corrigida (entre 80% e 110%){r && r.meta.correcao !== 1 ? ` — agora: ×${r.meta.correcao.toFixed(2)}` : " — agora: sem correção"}.</Item>
             <Item t="O que a página faz">Estima quanto a HBier vai vender nos próximos meses, produto por produto. Ela pega o que cada produto vendeu no mesmo mês do ano passado (a "base") e multiplica por um fator de crescimento. No mês em andamento, soma o que já foi vendido com o que ainda falta vender.</Item>
             <Item t="Ano até agora">Crescimento acumulado do ano: tudo o que o produto vendeu de janeiro até o último mês fechado, dividido pelo mesmo período do ano anterior. Ex.: +50% quer dizer que, em média, o produto vende 1,5× o que vendia no mesmo período de 2025. É estável, mas demora a reagir a mudanças recentes.</Item>
             <Item t="Últimos 3 meses">Mesma conta, só com os 3 últimos meses fechados contra os mesmos 3 meses do ano anterior. Reage rápido a mudanças, mas oscila mais (um mês fora do normal pesa bastante).</Item>

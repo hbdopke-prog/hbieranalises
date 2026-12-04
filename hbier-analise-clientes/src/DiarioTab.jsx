@@ -321,7 +321,7 @@ export default function DiarioTab({ gasUrl }) {
   const montarAc = (med) => {
     if (!dados || !modeloPlano || medida === "unidades") return null;
     const c = modeloPlano.config || {};
-    const base = { dados, medida: med, K: c.K || 4, hoje: hojeIso, embs };
+    const base = { dados, medida: med, K: c.K || 4, hoje: hojeIso, embs, ...(c.atipicos ? { atipicos: c.atipicos } : {}) };
     try {
       const congelado = acompanharPlano({ ...base, nMeses: c.nMeses || 3, dataPlano: dataPlanoDe(modeloPlano) });
       if (congelado.meses.includes(mesFoco)) return { ...congelado, retro: false };

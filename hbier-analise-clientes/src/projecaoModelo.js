@@ -9,22 +9,35 @@ export function embalagem(p) { const n = String(p || "").toUpperCase(); return n
 const clamp = g => Math.min(3, Math.max(0.2, g));
 const get = (s, ch) => s[ch] || 0;
 
-function fatorYTD(s, m0) { // Jan..m0-1 do ano de m0
+// v11.30 (ajustes depois da análise de set–nov/26):
+//  A. famílias: o crescimento é calculado por família (mesma cerveja e embalagem, ex.: PET 1L Helles + Redefort + PET 2L Helles)
+//     e a previsão da família é dividida pelos produtos conforme o mix dos últimos 3 meses (lançamentos e migração de SKU não inflam).
+//  B. tendência recente: quando os últimos 3 meses crescem menos que o ano, o fator do ano puxa para o recente ((ano + 2×3m) ÷ 3).
+//  C. meses atípicos (ex.: pico de jun/26) ficam fora do cálculo dos fatores.
+//  D. correção do viés: se o modelo errou para o mesmo lado na maioria dos últimos K meses, a previsão é corrigida (limite 80%–110%).
+export const ATIPICOS_PADRAO = ["2026-06"];
+const ehAtip = (atip, ch) => atip.includes(ch) || atip.includes(addMes(ch, -12));
+function fatorYTDbruto(s, m0, atip) { // Jan..m0-1 do ano de m0
   const mes = +m0.slice(5); if (mes <= 1) return null;
   let num = 0, den = 0;
-  for (let k = 1; k < mes; k++) { const ch = `${m0.slice(0, 4)}-${pad(k)}`; num += get(s, ch); den += get(s, addMes(ch, -12)); }
+  for (let k = 1; k < mes; k++) { const ch = `${m0.slice(0, 4)}-${pad(k)}`; if (ehAtip(atip, ch)) continue; num += get(s, ch); den += get(s, addMes(ch, -12)); }
   return den > 0 ? num / den : null;
 }
-function fator3m(s, m0) {
-  let num = 0, den = 0;
-  for (let k = 1; k <= 3; k++) { const ch = addMes(m0, -k); num += get(s, ch); den += get(s, addMes(ch, -12)); }
+function fator3m(s, m0, atip = []) { // 3 últimos meses fechados não atípicos
+  let num = 0, den = 0, n = 0;
+  for (let k = 1; k <= 8 && n < 3; k++) { const ch = addMes(m0, -k); if (ehAtip(atip, ch)) continue; num += get(s, ch); den += get(s, addMes(ch, -12)); n++; }
   return den > 0 ? num / den : null;
 }
-function backtest(s, mesAtual, K) {
+function fatorYTD(s, m0, atip = []) {
+  const a = fatorYTDbruto(s, m0, atip), b = fator3m(s, m0, atip);
+  return a != null && b != null && b < a ? (a + 2 * b) / 3 : a;
+}
+function backtest(s, mesAtual, K, atip = []) {
   let eA = 0, eB = 0, tot = 0, n = 0; const detalhe = [];
   for (let k = 1; k <= K; k++) {
     const m = addMes(mesAtual, -k), base = get(s, addMes(m, -12)), real = get(s, m);
-    const ga = fatorYTD(s, m), gb = fator3m(s, m);
+    if (atip.includes(m)) continue;
+    const ga = fatorYTD(s, m, atip), gb = fator3m(s, m, atip);
     if (base <= 0 || ga == null || gb == null) continue;
     eA += Math.abs(base * clamp(ga) - real); eB += Math.abs(base * clamp(gb) - real); tot += real; n++;
     detalhe.push({ m, real, base, gA: ga, gB: gb, pA: base * clamp(ga), pB: base * clamp(gb) });
@@ -32,13 +45,14 @@ function backtest(s, mesAtual, K) {
   detalhe.reverse();
   const est = f => { // erro % mês a mês: viés (média, + = previu acima) e desvio padrão
     const e = detalhe.filter(d => d.real > 0).map(d => (d[f] - d.real) / d.real);
-    if (e.length < 2) return { vies: null, dp: null };
+    if (e.length < 2) return { vies: null, dp: null, mesmoLado: 0 };
     const mu = e.reduce((a, b) => a + b, 0) / e.length;
-    return { vies: mu, dp: Math.sqrt(e.reduce((a, b) => a + (b - mu) ** 2, 0) / (e.length - 1)) };
+    const mesmoLado = e.filter(x => Math.sign(x) === Math.sign(mu)).length / e.length;
+    return { vies: mu, dp: Math.sqrt(e.reduce((a, b) => a + (b - mu) ** 2, 0) / (e.length - 1)), mesmoLado };
   };
   const eAx = est("pA"), eBx = est("pB");
   return n >= 2 && tot > 0
-    ? { wapeA: eA / tot, wapeB: eB / tot, n, detalhe, viesA: eAx.vies, dpA: eAx.dp, viesB: eBx.vies, dpB: eBx.dp }
+    ? { wapeA: eA / tot, wapeB: eB / tot, n, detalhe, viesA: eAx.vies, dpA: eAx.dp, viesB: eBx.vies, dpB: eBx.dp, ladoA: eAx.mesmoLado, ladoB: eBx.mesmoLado }
     : { wapeA: null, wapeB: null, n, detalhe, viesA: null, dpA: null, viesB: null, dpB: null };
 }
 const escolhe = (gA, gB, bt) => {
@@ -47,9 +61,18 @@ const escolhe = (gA, gB, bt) => {
   if (gA != null) return "A";
   return null;
 };
+// família = embalagem + cerveja (sem tamanho/marca); Redefort é Helles
+export function familia(nome) {
+  const n = String(nome || "").toUpperCase();
+  const emb = embalagem(n);
+  if (emb === "Outros") return "Outros|" + n;
+  let est = n.replace(/\bREDEFORT\b/g, "HELLES").replace(/\b(CHOPE|PET|GARRAFA|LATA|BARRIL)\b/g, " ").replace(/\b\d+([,.]\d+)?\s*(L|ML|LITROS?)\b/g, " ").replace(/\s+/g, " ").trim();
+  return emb + "|" + est;
+}
 
 const normN = n => String(n || "").toUpperCase().replace(/\s+/g, " ").trim();
-export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque = null, producao = null, chopeViraPet = false }) {
+export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque = null, producao = null, chopeViraPet = false, atipicos = ATIPICOS_PADRAO }) {
+  const atip = atipicos || [];
   const idx = medida === "valor" ? 6 : 5;
   const cutoff = dados.ate >= hoje ? addDia(hoje, -1) : dados.ate; // só dias completos
   const mesAtual = hoje.slice(0, 7);
@@ -73,23 +96,49 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque =
   if (dt) { const t = dt.reduce((a, b) => a + b, 0); if (t > 0) share = dt.slice(1, dPass + 1).reduce((a, b) => a + b, 0) / t; }
   const meses = Array.from({ length: nMeses }, (_, i) => addMes(mesAtual, i));
 
-  const analisa = (s, nome, emb) => {
-    const gA = fatorYTD(s, mesAtual), gB = fator3m(s, mesAtual);
-    const bt = backtest(s, mesAtual, K);
-    const r3 = [1, 2, 3].reduce((a, k) => a + get(s, addMes(mesAtual, -k)), 0) / 3;
+  // D. correção do viés, medida no total da empresa
+  const btTot = backtest(tot, mesAtual, K, atip);
+  const usaTot = escolhe(fatorYTD(tot, mesAtual, atip), fator3m(tot, mesAtual, atip), btTot);
+  const viesTot = usaTot === "A" ? btTot.viesA : btTot.viesB, ladoTot = usaTot === "A" ? btTot.ladoA : btTot.ladoB;
+  const correcao = viesTot != null && Math.abs(viesTot) > 0.03 && ladoTot >= 0.75 ? Math.min(1.1, Math.max(0.8, 1 / (1 + viesTot))) : 1;
+
+  // séries por família
+  const famDe = dados.produtos.map(familia);
+  const famSer = {};
+  for (let p = 0; p < nProd; p++) { const f = famSer[famDe[p]] || (famSer[famDe[p]] = {}); for (const ch of Object.keys(ser[p])) f[ch] = (f[ch] || 0) + ser[p][ch]; }
+  const r3de = s => [1, 2, 3].reduce((a, k) => a + get(s, addMes(mesAtual, -k)), 0) / 3;
+  const famInfo = {};
+  for (const f of Object.keys(famSer)) {
+    const s = famSer[f], gA = fatorYTD(s, mesAtual, atip), gB = fator3m(s, mesAtual, atip), bt = backtest(s, mesAtual, K, atip), r3 = r3de(s);
+    const porMes = {};
+    for (const m of meses) { const b = get(s, addMes(m, -12)); porMes[m] = { A: (b > 0 && gA != null ? b * clamp(gA) : r3) * correcao, B: (b > 0 && gB != null ? b * clamp(gB) : r3) * correcao, b }; }
+    famInfo[f] = { gA, gB, bt, r3, porMes };
+  }
+
+  const analisa = (s, nome, emb, p = null) => {
+    const F = p == null ? null : famInfo[famDe[p]];
+    const gA = F ? F.gA : fatorYTD(s, mesAtual, atip), gB = F ? F.gB : fator3m(s, mesAtual, atip);
+    const bt = F ? F.bt : backtest(s, mesAtual, K, atip);
+    const r3 = r3de(s);
+    // mix do produto dentro da família: últimos 3 meses (ou, sem venda recente na família, a base do ano passado)
+    let mix = 1;
+    if (F) {
+      if (F.r3 > 0) mix = r3 / F.r3;
+      else { const bf = meses.reduce((a, m) => a + F.porMes[m].b, 0), bp = meses.reduce((a, m) => a + get(s, addMes(m, -12)), 0); mix = bf > 0 ? bp / bf : 0; }
+    }
     const porMes = {};
     let base = 0, A = 0, B = 0;
     for (const m of meses) {
       const b = get(s, addMes(m, -12)); base += b;
-      const fA = b > 0 && gA != null ? b * clamp(gA) : r3;
-      const fB = b > 0 && gB != null ? b * clamp(gB) : r3;
+      const fA = F ? F.porMes[m].A * mix : (b > 0 && gA != null ? b * clamp(gA) : r3);
+      const fB = F ? F.porMes[m].B * mix : (b > 0 && gB != null ? b * clamp(gB) : r3);
       const aj = m === mesAtual ? (f => get(s, mesAtual) + f * (1 - share)) : (f => f);
       porMes[m] = { A: aj(fA), B: aj(fB) };
       A += porMes[m].A; B += porMes[m].B;
     }
     const usa = escolhe(gA, gB, bt);
     const dpS = usa === "A" ? bt.dpA : bt.dpB, S0 = usa === "A" ? A : B;
-    return { nome, emb, gA, gB, ...bt, usa, base, A, B, S: S0, dpS, lo: dpS == null ? null : S0 * Math.max(0, 1 - dpS), hi: dpS == null ? null : S0 * (1 + dpS), porMes, novo: !meses.some(m => get(s, addMes(m, -12)) > 0) };
+    return { nome, emb, gA, gB, ...bt, usa, base, A, B, S: S0, dpS, lo: dpS == null ? null : S0 * Math.max(0, 1 - dpS), hi: dpS == null ? null : S0 * (1 + dpS), porMes, novo: !meses.some(m => get(s, addMes(m, -12)) > 0), familia: p == null ? null : famDe[p], mix };
   };
 
   const prods = [];
@@ -97,7 +146,7 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque =
   for (let p = 0; p < nProd; p++) {
     const s = ser[p], emb = embalagem(dados.produtos[p]);
     for (const ch of Object.keys(s)) { grupoSer[emb][ch] = (grupoSer[emb][ch] || 0) + s[ch]; totSer[ch] = (totSer[ch] || 0) + s[ch]; }
-    const r = analisa(s, dados.produtos[p], emb);
+    const r = analisa(s, dados.produtos[p], emb, p);
     if (estoque) {
       const e = estoque[normN(dados.produtos[p])];
       const lpu = lpuQ[p] > 0 ? lpuL[p] / lpuQ[p] : null;
@@ -162,15 +211,15 @@ export function calcularProjecao({ dados, medida, nMeses, hoje, K = 4, estoque =
     mes: m, ano25: get(totSer, addMes(m, -12)), realizado: m === mesAtual ? get(totSer, mesAtual) : null,
     A: total.porMes[m].A, B: total.porMes[m].B, S: total.usa === "A" ? total.porMes[m].A : total.porMes[m].B,
   }));
-  return { prods, grupos, total, grafico, meses, estInfo, petSim, meta: { mesAtual, dPass, diasMes: diasNoMes(mesAtual), share, cutoff, hoje, K, realizado: get(totSer, mesAtual) } };
+  return { prods, grupos, total, grafico, meses, estInfo, petSim, meta: { mesAtual, dPass, diasMes: diasNoMes(mesAtual), share, cutoff, hoje, K, realizado: get(totSer, mesAtual), correcao, viesTot, atipicos: atip } };
 }
 
 // v11.21: acompanhamento (aba Diário/Semanal) de um plano congelado. O plano é a projeção recalculada só com as vendas até dataPlano
 // (mesmo resultado que o modelo mostrava naquele dia). Compara com o realizado até ontem.
 // v11.27: tendência de fechamento (realizado ÷ % do mês esperado pelo ritmo do ano passado) e curva diária/semanal do mês.
 const diasUteis = (de, ate) => { let n = 0; for (let d = de; d <= ate; d = addDia(d, 1)) { const w = new Date(d + "T12:00:00Z").getUTCDay(); if (w >= 1 && w <= 5) n++; } return n; };
-export function acompanharPlano({ dados, medida, nMeses, K = 4, dataPlano, hoje, embs = null }) {
-  const plano = calcularProjecao({ dados, medida, nMeses, hoje: dataPlano, K });
+export function acompanharPlano({ dados, medida, nMeses, K = 4, dataPlano, hoje, embs = null, atipicos = ATIPICOS_PADRAO }) {
+  const plano = calcularProjecao({ dados, medida, nMeses, hoje: dataPlano, K, atipicos });
   const idx = medida === "valor" ? 6 : 5;
   const cutoff = dados.ate >= hoje ? addDia(hoje, -1) : dados.ate; // até ontem (dias completos)
   const meses = plano.meses, mesCut = hoje.slice(0, 7); // mês corrente = mês de hoje (mesmo se o ERP estiver atrasado)
