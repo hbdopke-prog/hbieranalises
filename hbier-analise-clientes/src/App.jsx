@@ -1,4 +1,14 @@
 import { definirCredenciais, limparDiario, recarregarDiario } from "./diarioData.js";
+
+// v11.26: sessão lembrada neste aparelho por 30 dias (atualizar o app não desloga; "Sair" apaga)
+const CHAVE_SESSAO = "hbier-sessao-v1";
+const SESSAO_DIAS = 30;
+function lerSessao() {
+  try { const o = JSON.parse(localStorage.getItem(CHAVE_SESSAO) || "null"); if (!o || !o.login || !(o.exp > Date.now())) return null; definirCredenciais(o.login, o.senha || ""); return o; } catch (e) { return null; }
+}
+function gravarSessao(o) { try { localStorage.setItem(CHAVE_SESSAO, JSON.stringify({ ...o, exp: Date.now() + SESSAO_DIAS * 864e5 })); } catch (e) { /* ok */ } }
+function apagarSessao() { try { localStorage.removeItem(CHAVE_SESSAO); } catch (e) { /* ok */ } }
+const SESSAO0 = typeof window !== "undefined" ? lerSessao() : null;
 import { useClima } from "./climaData.js";
 import React, { useState, useMemo, useEffect, useRef, createContext, useContext, lazy, Suspense } from "react";
 import { INSUMOS } from "./insumosData";
@@ -22,7 +32,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v11.25";
+const APP_VERSION = "v11.26";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -8176,9 +8186,9 @@ function cacheGravar(json) {
 }
 
 export default function App() {
-  const [logado, setLogado] = useState(false);
-  const [usuario, setUsuario] = useState("");
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [logado, setLogado] = useState(!!SESSAO0);
+  const [usuario, setUsuario] = useState(SESSAO0 ? SESSAO0.usuario : "");
+  const [isAdmin, setIsAdmin] = useState(SESSAO0 ? !!SESSAO0.admin : false);
   // atualizador automático: consulta /version.json; se houver versão nova, avisa, sai da sessão e recarrega
   const [novaVersao, setNovaVersao] = useState("");
   useEffect(() => {
@@ -8195,9 +8205,9 @@ export default function App() {
     checar();
     return () => { parar = true; clearInterval(id); document.removeEventListener("visibilitychange", aoVoltar); };
   }, []);
-  const atualizarAgora = () => { limparDiario(); window.location.reload(); }; // sessão só em memória: recarregar = sair
-  const [loginDigitado, setLoginDigitado] = useState("");
-  const [senhaLogin, setSenhaLogin] = useState(""); // só em memória; usada para pedir as metas ao Apps Script
+  const atualizarAgora = () => { recarregarDiario(); window.location.reload(); }; // mantém o login (sessão lembrada)
+  const [loginDigitado, setLoginDigitado] = useState(SESSAO0 ? SESSAO0.login : "");
+  const [senhaLogin, setSenhaLogin] = useState(SESSAO0 ? SESSAO0.senha || "" : ""); // usada para pedir as metas ao Apps Script
   const DONOS = ["henrique", "augusto"]; // logins com acesso a todas as abas
   const veMetas = DONOS.includes(loginDigitado); // aba Metas: henrique e augusto
   const veDiario = DONOS.includes(loginDigitado); // abas Diário/Semanal, Inteligência e Projeção por produto: henrique e augusto
@@ -8312,7 +8322,7 @@ export default function App() {
           <button onClick={atualizarAgora} style={{ background: "#0E1510", color: "#C99700", border: "none", borderRadius: 6, padding: "6px 14px", fontWeight: 800, fontSize: 13, cursor: "pointer" }}>Atualizar agora</button>
         </div>
       )}
-      {!logado && <LoginScreen onLogin={(u, admin, loginDigitado, senhaDigitada) => { setSenhaLogin(senhaDigitada || ""); definirCredenciais(String(loginDigitado || "").trim().toLowerCase(), senhaDigitada || ""); setUsuario(u); setIsAdmin(admin); setLoginDigitado(String(loginDigitado || "").trim().toLowerCase()); setLogado(true); }} />}
+      {!logado && <LoginScreen onLogin={(u, admin, loginDigitado, senhaDigitada) => { setSenhaLogin(senhaDigitada || ""); definirCredenciais(String(loginDigitado || "").trim().toLowerCase(), senhaDigitada || ""); setUsuario(u); setIsAdmin(admin); setLoginDigitado(String(loginDigitado || "").trim().toLowerCase()); setLogado(true); gravarSessao({ usuario: u, admin: !!admin, login: String(loginDigitado || "").trim().toLowerCase(), senha: senhaDigitada || "" }); }} />}
 
       {logado && (
         <div>
@@ -8329,7 +8339,7 @@ export default function App() {
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               {atualizando && <span style={{ color: "#C99700", fontSize: 12 }}>Atualizando dados…</span>}
               <span style={{ color: "#888", fontSize: 13 }}>{usuario}</span>
-              <button onClick={() => { limparDiario(); setLogado(false); setIsAdmin(false); }} style={{
+              <button onClick={() => { apagarSessao(); limparDiario(); setLogado(false); setIsAdmin(false); }} style={{
                 background: "transparent", border: "1px solid #444", color: "#888",
                 borderRadius: 6, padding: "6px 10px", fontSize: 12, cursor: "pointer",
                 display: "flex", alignItems: "center", gap: 6,
