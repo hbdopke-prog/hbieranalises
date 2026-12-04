@@ -22,7 +22,7 @@ import { Search, LogIn, TrendingUp, Droplets, GitCompareArrows, LogOut, Users, L
   Atualize APP_VERSION (+1) a cada ajuste no app e apareça no login.
 */
 
-const APP_VERSION = "v11.24";
+const APP_VERSION = "v11.25";
 const GAS_URL = import.meta.env.VITE_GAS_URL;
 const NovosClientesTab = lazy(() => import("./NovosClientesTab.jsx"));
 const MixEmbalagem = lazy(() => import("./MixEmbalagem.jsx"));
@@ -8367,14 +8367,13 @@ export default function App() {
                       return (
                         <button key={id} onClick={() => setTab(id)} style={tabStyle(tab === id, g.cor)} title={ac.dica}>
                           <Icone size={14} /> {rotulo}
-                          <span style={{ fontSize: 9, fontWeight: 800, letterSpacing: 0.4, padding: "1px 5px", borderRadius: 6, marginLeft: 2, background: ac.adm ? "#E1060022" : "#ffffff10", color: ac.adm ? "#FF7A6B" : "#8a948d", border: `1px solid ${ac.adm ? "#E1060066" : "#ffffff22"}` }}>{ac.adm ? "🔒 ADM" : "TODOS"}{ac.parcial ? "*" : ""}</span>
                         </button>
                       );
                     })}
                   </div>
                 ))}
-                <div style={{ fontSize: 11, color: "#8a948d", paddingLeft: 4 }}>
-                  <span style={{ color: "#FF7A6B", fontWeight: 700 }}>🔒 ADM</span> = só Henrique e Augusto · <b>TODOS</b> = todos os logins (Henrique, Augusto, Pedro, Anderson) · <b>*</b> = parte da aba é só ADM (passe o mouse na aba para ver)
+                <div style={{ fontSize: 10, color: "#6f7872", paddingLeft: 4 }}>
+                  Quem vê esta aba: {(ACESSO_ABAS[tab] || ACESSO_TODOS).adm ? "só ADM (Henrique e Augusto)" : (ACESSO_ABAS[tab] || {}).parcial ? "todos; o \"Modelo por produto\" é só ADM (Henrique e Augusto)" : "todos os logins (Henrique, Augusto, Pedro, Anderson)"}
                 </div>
               </div>
 
@@ -8428,8 +8427,8 @@ export default function App() {
 }
 
 // v11.24: quem vê cada aba (precisa bater com as regras veDiario/veMetas/veSomentePlanejamento/isAdmin)
-const ACESSO_TODOS = { adm: false, dica: "Todos os logins veem esta aba" };
-const ACESSO_ADM = { adm: true, dica: "Só ADM (Henrique e Augusto)" };
+const ACESSO_TODOS = { adm: false, dica: "Todos os logins veem esta aba (Henrique, Augusto, Pedro, Anderson)" };
+const ACESSO_ADM = { adm: true, dica: "Só ADM: Henrique e Augusto" };
 const ACESSO_ABAS = {
   diario: ACESSO_ADM, metas: ACESSO_ADM, inteligencia: ACESSO_ADM, planejamento: ACESSO_ADM, global: ACESSO_ADM, globalclima: ACESSO_ADM,
   projecao: { adm: false, parcial: true, dica: "Todos veem a Projeção; o 'Modelo por produto' (estoque, tanques, modelos salvos) é só ADM" },
